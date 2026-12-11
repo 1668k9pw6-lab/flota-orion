@@ -41,11 +41,10 @@ let hijo = null;
 let saliendo = false;
 let puerto = 0;
 
-// Equipos sin GPU dedicada o con controladores viejos: sin esto el proceso de
-// render se cae en bucle y la app muere antes de mostrar nada.
-app.disableHardwareAcceleration();
-app.commandLine.appendSwitch("disable-gpu");
-app.commandLine.appendSwitch("disable-gpu-compositing");
+// NO desactivar la GPU: en Windows 11 eso deja la ventana sin composición y
+// parece que la app "no abre" (mismo fallo que tuvo el Comandante). Se ignora
+// el aviso inofensivo GetGpuDriverOverlayInfo y se usa la GPU integrada.
+app.commandLine.appendSwitch("ignore-gpu-blocklist");
 
 // --- Windows: error fatal de ACL que impedía abrir la app instalada ---
 // Chromium crea un sandbox con un token de AppContainer. Si la carpeta de
@@ -276,9 +275,39 @@ async function arrancar() {
     } catch {}
   };
 
-  const obtenido = app.requestSingleInstanceLock();
+  traza("version", app.getVersion(), "exe", process.execPath);
+  traza("pidiendo lock de instancia unica");
+  let obtenido = false;
+  try {
+    obtenido = app.requestSingleInstanceLock();
+  } catch (e) {
+    traza("lock fallo", e && e.message);
+    avisoFallo("El bloqueo de instancia única falló: " + (e && e.message));
+  }
+  traza("lock obtenido", obtenido);
   if (!obtenido) {
-    app.quit();
+    // Otra instancia (a veces un proceso huérfano de una prueba anterior)
+    // tiene el lock. Antes se cerraba sin decir nada y parecía que la app
+    // "no abría". Ahora se explica y se ofrece cerrar el proceso viejo.
+    traza("lock denegado: otra instancia corriendo");
+    try {
+      const { exec } = require("child_process");
+      exec("taskkill /F /IM electron.exe /T", () => {
+        setTimeout(() => {
+          dialog.showErrorBox(
+            "BASE AURORA",
+            "Había un proceso antiguo bloqueando el arranque.\n\n" +
+            "Se intentó cerrar. Vuelve a abrir Base Aurora.\n\n" +
+            "Si sigue sin abrir, ejecuta en el Escritorio:\n" +
+            "REPARAR-APRIR-BASE-AURORA.bat"
+          );
+          app.quit();
+        }, 1200);
+      });
+    } catch {
+      dialog.showErrorBox("BASE AURORA", "Otra instancia está abierta. Ciérrala desde el Administrador de tareas y vuelve a intentar.");
+      app.quit();
+    }
     return;
   }
   app.on("second-instance", () => {
