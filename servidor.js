@@ -124,14 +124,24 @@ function enlacesAcceso() {
   return urls;
 }
 
-function leerCuerpo(req) {
+function leerCuerpo(req, limiteMB = 40) {
   return new Promise((resolve, reject) => {
-    let d = "";
+    const partes = [];
+    let bytes = 0;
+    let roto = false;
     req.on("data", (c) => {
-      d += c;
-      if (d.length > 1e6) reject(new Error("cuerpo demasiado grande"));
+      if (roto) return;
+      bytes += c.length;
+      if (bytes > limiteMB * 1024 * 1024) {
+        roto = true;
+        reject(new Error(`cuerpo demasiado grande (máximo ${limiteMB} MB)`));
+        return;
+      }
+      partes.push(c);
     });
     req.on("end", () => {
+      if (roto) return;
+      const d = Buffer.concat(partes).toString("utf8");
       try {
         resolve(d ? JSON.parse(d) : {});
       } catch {
@@ -349,8 +359,17 @@ const server = http.createServer(async (req, res) => {
       // preparar misión con archivos adjuntos y subtareas
       if (ruta === "/api/mision-preparar" && req.method === "POST") {
         const body = await leerCuerpo(req);
-        const prep = motor.prepararMision(body);
+        const prep = await motor.prepararMision(body);
         return json(res, 200, { ok: true, ...prep });
+      }
+
+      // volver a mirar un adjunto ya subido (por si falló la red o la cuota)
+      if (ruta === "/api/mision-analizar" && req.method === "POST") {
+        const body = await leerCuerpo(req);
+        const manifiesto = motor.leerPreparado(body.prep || "");
+        if (!manifiesto) return json(res, 404, { ok: false, error: "adjuntos no encontrados" });
+        await motor.analizarAdjuntos(manifiesto, body.mision || manifiesto.mision || "");
+        return json(res, 200, { ok: true, archivos: manifiesto.archivos });
       }
 
       // el Almirante contrata un agente especialista

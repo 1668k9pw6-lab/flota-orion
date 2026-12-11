@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comandante ORION</title>
+<style>
+  :root{
+    --tinta:#e8f4ff;
+    --tenue:#8aa6bd;
+    --oro:#ffc857;
+    --hielo:#5ce1e6;
+    --borde:rgba(120,225,255,.28);
+    --fondo:rgba(7,14,24,.94);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;background:transparent;overflow:hidden;
+    font-family:"Segoe UI",system-ui,sans-serif;color:var(--tinta);
+    -webkit-user-select:none;user-select:none}
+
+  /* ---------- burbuja ---------- */
+  #orb{position:absolute;right:0;bottom:0;width:96px;height:96px;border-radius:50%;
+    display:grid;place-items:center;cursor:pointer;
+    background:radial-gradient(circle at 50% 40%,rgba(92,225,230,.22),rgba(6,12,20,.92) 62%);
+    border:1px solid rgba(92,225,230,.55);
+    box-shadow:0 0 0 1px rgba(92,225,230,.12),0 0 22px rgba(92,225,230,.28),inset 0 0 18px rgba(92,225,230,.18);
+    -webkit-app-region:drag;transition:transform .16s ease,box-shadow .2s ease}
+  #orb:hover{transform:scale(1.04);box-shadow:0 0 0 1px rgba(92,225,230,.3),0 0 30px rgba(92,225,230,.45),inset 0 0 22px rgba(92,225,230,.24)}
+  #orb svg{width:34px;height:34px;filter:drop-shadow(0 0 6px rgba(92,225,230,.8))}
+  #orb .eti{position:absolute;bottom:11px;font:700 8px/1 Consolas,monospace;letter-spacing:.18em;color:rgba(150,235,240,.75)}
+  #orb .anillo{position:absolute;inset:-6px;border-radius:50%;border:1px solid rgba(92,225,230,.4);
+    animation:latido 2.8s ease-out infinite;pointer-events:none}
+  @keyframes latido{0%{transform:scale(.92);opacity:.55}70%{transform:scale(1.22);opacity:0}100%{opacity:0}}
+  body.trabajando #orb{border-color:rgba(255,200,87,.7);box-shadow:0 0 0 1px rgba(255,200,87,.2),0 0 26px rgba(255,200,87,.4)}
+  body.trabajando #orb .anillo{border-color:rgba(255,200,87,.55);animation-duration:1.2s}
+  body.off #orb{filter:grayscale(1);opacity:.4}
+
+  /* ---------- panel ---------- */
+  #panel{position:absolute;inset:0;display:none;flex-direction:column;
+    background:var(--fondo);border:1px solid var(--borde);border-radius:14px;
+    box-shadow:0 24px 60px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.03);
+    backdrop-filter:blur(14px);overflow:hidden}
+  body.abierto #panel{display:flex;animation:entrar .18s ease}
+  body.abierto #orb{display:none}
+  @keyframes entrar{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+
+  header{display:flex;align-items:center;gap:9px;padding:11px 12px;
+    border-bottom:1px solid rgba(120,225,255,.14);background:rgba(9,18,30,.85);
+    -webkit-app-region:drag}
+  header .punto{width:7px;height:7px;border-radius:50%;background:var(--hielo);
+    box-shadow:0 0 8px var(--hielo);flex:none}
+  body.trabajando header .punto{background:var(--oro);box-shadow:0 0 8px var(--oro);animation:parp 1s infinite}
+  @keyframes parp{50%{opacity:.35}}
+  header h1{font:700 11.5px/1.1 Consolas,monospace;letter-spacing:.14em}
+  header h1 small{display:block;font:400 8.5px/1.4 Consolas,monospace;letter-spacing:.1em;color:var(--tenue);margin-top:2px}
+  header .acc{display:flex;gap:5px;margin-left:auto;-webkit-app-region:no-drag}
+  header button{width:24px;height:24px;border-radius:6px;border:1px solid rgba(120,225,255,.2);
+    background:rgba(255,255,255,.03);color:var(--tenue);font-size:13px;line-height:1;cursor:pointer}
+  header button:hover{color:var(--tinta);border-color:rgba(120,225,255,.45)}
+
+  #hilo{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px;scrollbar-width:thin}
+  #hilo::-webkit-scrollbar{width:6px}
+  #hilo::-webkit-scrollbar-thumb{background:rgba(120,225,255,.2);border-radius:3px}
+
+  .msg{max-width:92%;padding:8px 10px;border-radius:9px;font-size:11.5px;line-height:1.55;
+    white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text}
+  .msg.yo{align-self:flex-end;background:rgba(92,225,230,.12);border:1px solid rgba(92,225,230,.3)}
+  .msg.cmd{align-self:flex-start;background:rgba(255,255,255,.04);border:1px solid rgba(120,225,255,.16)}
+  .msg.cmd b{color:var(--oro);font-weight:600}
+  .msg.nota{align-self:flex-start;background:transparent;border:1px dashed rgba(120,225,255,.22);
+    color:var(--tenue);font:10.5px/1.5 Consolas,monospace;max-width:100%}
+  .msg.error{border-color:rgba(255,110,110,.45);background:rgba(255,80,80,.08);color:#ffc9c9}
+  .msg .firma{display:block;margin-top:6px;font:9px/1 Consolas,monospace;letter-spacing:.1em;color:var(--tenue)}
+  .pensando{align-self:flex-start;display:flex;gap:4px;padding:9px 11px}
+  .pensando i{width:5px;height:5px;border-radius:50%;background:var(--hielo);opacity:.35;animation:sube 1.1s infinite}
+  .pensando i:nth-child(2){animation-delay:.16s}
+  .pensando i:nth-child(3){animation-delay:.32s}
+  @keyframes sube{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+
+  footer{border-top:1px solid rgba(120,225,255,.14);padding:9px 10px 10px;background:rgba(9,18,30,.85)}
+  .caja{display:flex;align-items:flex-end;gap:7px;border:1px solid rgba(120,225,255,.22);
+    border-radius:11px;padding:6px 6px 6px 10px;background:rgba(3,8,14,.7)}
+  .caja:focus-within{border-color:rgba(92,225,230,.55);box-shadow:0 0 0 2px rgba(92,225,230,.1)}
+  #texto{flex:1;resize:none;border:0;outline:0;background:transparent;color:var(--tinta);
+    font:12px/1.5 "Segoe UI",system-ui,sans-serif;max-height:96px;min-height:22px;
+    -webkit-user-select:text;user-select:text}
+  #texto::placeholder{color:#5f7b91}
+  .caja button{flex:none;width:30px;height:30px;border-radius:8px;border:1px solid rgba(120,225,255,.22);
+    background:rgba(255,255,255,.04);color:var(--hielo);cursor:pointer;display:grid;place-items:center}
+  .caja button:hover{background:rgba(92,225,230,.14)}
+  .caja button#enviar{background:linear-gradient(180deg,#ffd479,#f0a92c);border-color:#ffd479;color:#241a05}
+  .caja button#enviar:disabled{opacity:.45;cursor:default}
+  .caja button#voz.on{background:rgba(255,90,90,.2);border-color:#ff6b6b;color:#ffb3b3}
+  .pie{display:flex;align-items:center;gap:8px;margin-top:7px;font:9px/1 Consolas,monospace;
+    letter-spacing:.08em;color:#5f7b91}
+  .pie .chip{padding:3px 6px;border-radius:5px;border:1px solid rgba(120,225,255,.2);cursor:pointer}
+  .pie .chip:hover{color:var(--tinta);border-color:rgba(120,225,255,.45)}
+  .pie .est{margin-left:auto}
+  .pie .est.ok{color:#6ee7a8}
+  .pie .est.mal{color:#ff9d9d}
+  .pie .chip.on{color:#6ee7a8;border-color:rgba(110,231,168,.5)}
+  .pie .chip.off{color:#ff9d9d;border-color:rgba(255,110,110,.4)}
+  #hilo .vacio{margin:auto;text-align:center;color:#5f7b91;font:10.5px/1.7 Consolas,monospace;
+    letter-spacing:.08em;padding:18px}
+  #hilo .vacio b{display:block;color:#8ff3f7;font-size:11.5px;letter-spacing:.16em;margin-bottom:8px}
+</style>
+</head>
+<body>
+  <!-- burbuja -->
+  <div id="orb" title="Comandante ORION · Ctrl+Alt+O">
+    <span class="anillo"></span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="#8ff3f7" stroke-width="1.7" stroke-linecap="round">
+      <circle cx="12" cy="5.2" r="2.1"/>
+      <path d="M12 7.3V19"/>
+      <path d="M6.5 10.2h11"/>
+      <path d="M4 15.2a8 8 0 0 0 16 0"/>
+      <path d="M2.4 13.6 4 15.2l1.6-1.6M20 13.6l1.6 1.6-1.6 1.6"/>
+    </svg>
+    <span class="eti">CMD</span>
+  </div>
+
+  <!-- panel -->
+  <div id="panel">
+    <header>
+      <span class="punto"></span>
+      <h1>COMANDANTE ORION<small>Ctrl+Alt+O · misiones a la flota</small></h1>
+      <div class="acc">
+        <button id="btnOcultar" title="Ocultar (vuelve con Ctrl+Alt+O)">–</button>
+        <button id="btnCerrar" title="Cerrar panel">×</button>
+      </div>
+    </header>
+    <div id="hilo"></div>
+    <footer>
+      <div class="caja">
+        <textarea id="texto" rows="1" placeholder="Misión para la flota…"></textarea>
+        <button id="voz" title="Dictar (Ctrl+M)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+            <rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/>
+          </svg>
+        </button>
+        <button id="enviar" title="Enviar (Enter)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 12h15M13 6l6 6-6 6"/>
+          </svg>
+        </button>
+      </div>
+      <div class="pie">
+        <span class="chip" id="chipBase">BASE AURORA</span>
+        <span class="chip" id="chipActivo">ACTIVO</span>
+        <span class="chip" id="chipArranque" title="Arrancar con Windows">AUTO</span>
+        <span class="chip" id="chipOcultar">OCULTAR</span>
+        <span class="est" id="estado">listo</span>
+      </div>
+    </footer>
+  </div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const hilo = $("#hilo"), texto = $("#texto"), enviarBtn = $("#enviar");
+let ocupado = false;
+let miPanel = false;
+let esActivo = true;
+let arranque = false;
+
+function pintarActivo() {
+  const chip = $("#chipActivo");
+  chip.textContent = esActivo ? "ACTIVO" : "DESACTIVADO";
+  chip.className = "chip " + (esActivo ? "on" : "off");
+  document.body.classList.toggle("off", !esActivo);
+}
+function pintarArranque() {
+  const chip = $("#chipArranque");
+  chip.className = "chip " + (arranque ? "on" : "");
+  chip.title = arranque ? "Arranca con Windows · clic para desactivar" : "Arrancar con Windows · clic para activar";
+}
+
+// ---------- apertura / cierre ----------
+async function abrir() {
+  miPanel = true;
+  document.body.classList.add("abierto");
+  await window.CMD.panel(true);
+  texto.focus();
+}
+async function cerrar() {
+  miPanel = false;
+  document.body.classList.remove("abierto");
+  await window.CMD.panel(false);
+}
+$("#orb").addEventListener("click", abrir);
+$("#btnCerrar").addEventListener("click", cerrar);
+$("#btnOcultar").addEventListener("click", async () => {
+  document.body.classList.remove("abierto");
+  await window.CMD.ocultar();
+});
+$("#chipOcultar").addEventListener("click", () => $("#btnOcultar").click());
+$("#chipBase").addEventListener("click", () => window.CMD.abrirBase());
+$("#chipActivo").addEventListener("click", async () => {
+  const r = await window.CMD.activar(!esActivo);
+  esActivo = r.activo;
+  pintarActivo();
+});
+$("#chipArranque").addEventListener("click", async () => {
+  const r = await window.CMD.arranque(!arranque);
+  arranque = r.arranque;
+  pintarArranque();
+  estado(r.ok ? (arranque ? "arranca con Windows" : "sin arranque automático") : "no pude cambiarlo", r.ok);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") cerrar();
+  if (e.key === "Enter" && !e.shiftKey && document.activeElement === texto) {
+    e.preventDefault(); despachar();
+  }
+});
+
+// ---------- pintado ----------
+const CLAVE_HILO = "cmd.orion.hilo.v1";
+const MAX_HILO = 40;
+
+function burbuja(clase, html, guardar = true) {
+  document.querySelector("#hilo .vacio")?.remove();
+  const d = document.createElement("div");
+  d.className = "msg " + clase;
+  d.innerHTML = html;
+  hilo.appendChild(d);
+  hilo.scrollTop = hilo.scrollHeight;
+  if (guardar) guardarHilo();
+  return d;
+}
+function guardarHilo() {
+  try {
+    const items = [...hilo.querySelectorAll(".msg")]
+      .slice(-MAX_HILO)
+      .map((n) => ({ c: n.className.replace("msg ", ""), h: n.innerHTML }));
+    localStorage.setItem(CLAVE_HILO, JSON.stringify(items));
+  } catch {}
+}
+function restaurarHilo() {
+  let items = [];
+  try { items = JSON.parse(localStorage.getItem(CLAVE_HILO) || "[]"); } catch {}
+  if (!Array.isArray(items) || !items.length) {
+    const v = document.createElement("div");
+    v.className = "vacio";
+    v.innerHTML = "<b>COMANDANTE ORION</b>Escribe la misión y la flota se encarga.<br>Ctrl+Alt+O te trae aquí desde donde estés.";
+    hilo.appendChild(v);
+    return;
+  }
+  for (const it of items) {
+    const d = document.createElement("div");
+    d.className = "msg " + it.c;
+    d.innerHTML = it.h;
+    hilo.appendChild(d);
+  }
+  hilo.scrollTop = hilo.scrollHeight;
+}
+function esc(s) {
+  return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+function formatear(t) {
+  let h = esc(t);
+  h = h.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  h = h.replace(/^#{1,6}\s*(.+)$/gm, "<b>$1</b>");
+  return h;
+}
+function pensando(on) {
+  const prev = $("#pensando");
+  if (!on) { prev?.remove(); return; }
+  if (prev) return;
+  const d = document.createElement("div");
+  d.id = "pensando"; d.className = "pensando";
+  d.innerHTML = "<i></i><i></i><i></i>";
+  hilo.appendChild(d);
+  hilo.scrollTop = hilo.scrollHeight;
+}
+function estado(txt, ok) {
+  const e = $("#estado");
+  e.textContent = txt;
+  e.className = "est " + (ok === true ? "ok" : ok === false ? "mal" : "");
+}
+
+// ---------- despachar ----------
+async function despachar() {
+  const t = texto.value.trim();
+  if (!t || ocupado) return;
+  burbuja("yo", esc(t));
+  texto.value = "";
+  texto.style.height = "auto";
+  ocupado = true;
+  enviarBtn.disabled = true;
+  document.body.classList.add("trabajando");
+  pensando(true);
+  estado("la flota trabaja…");
+  const r = await window.CMD.mision(t);
+  if (!r.ok) {
+    pensando(false);
+    burbuja("error", "No pude enviar la misión: " + esc(r.error || "error"));
+    terminar();
+  }
+}
+function terminar() {
+  ocupado = false;
+  enviarBtn.disabled = false;
+  document.body.classList.remove("trabajando");
+  pensando(false);
+}
+
+// ---------- eventos del motor ----------
+window.CMD.alEvento((ev) => {
+  switch (ev.tipo) {
+    case "panel":
+      miPanel = !!ev.abierto;
+      document.body.classList.toggle("abierto", miPanel);
+      if (miPanel) texto.focus();
+      break;
+    case "activo":
+      esActivo = !!ev.activo;
+      pintarActivo();
+      break;
+    case "inicio":
+      estado("misión " + (ev.id || "en curso"));
+      break;
+    case "fase":
+      estado(ev.texto || ev.fase || "trabajando…");
+      break;
+    case "plan":
+      estado("plan listo");
+      break;
+    case "asignados":
+      burbuja("nota", "ASIGNADOS · " + esc((ev.nombres || []).join(" · ")));
+      break;
+    case "entrega":
+      estado(ev.nombre + " entregó su parte");
+      break;
+    case "fallo":
+      burbuja("nota", "FALLÓ " + esc(ev.nombre || ev.agente) + ": " + esc(String(ev.mensaje || "").slice(0, 160)));
+      break;
+    case "informe":
+      pensando(false);
+      burbuja("cmd", formatear(ev.texto || "") +
+        '<span class="firma">' + esc(ev.veredicto || "INFORME") + " · ALMIRANTE</span>");
+      estado("entregado", true);
+      terminar();
+      break;
+    case "error":
+      pensando(false);
+      burbuja("error", esc(ev.mensaje || "error del motor"));
+      estado("error", false);
+      terminar();
+      break;
+    case "cerrado":
+      terminar();
+      break;
+  }
+});
+
+// ---------- voz ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, escuchando = false;
+if (!SR) $("#voz").style.display = "none";
+$("#voz").addEventListener("click", () => {
+  if (!SR) return;
+  if (escuchando) { rec.stop(); return; }
+  rec = new SR();
+  rec.lang = "es-CO";
+  rec.interimResults = true;
+  rec.continuous = false;
+  let base = texto.value;
+  rec.onresult = (e) => {
+    let t = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) t += e.results[i][0].transcript;
+    texto.value = (base ? base + " " : "") + t;
+  };
+  rec.onstart = () => { escuchando = true; $("#voz").classList.add("on"); estado("escuchando…"); };
+  rec.onend = () => { escuchando = false; $("#voz").classList.remove("on"); estado("listo"); };
+  rec.onerror = () => { escuchando = false; $("#voz").classList.remove("on"); estado("sin micrófono", false); };
+  try { rec.start(); } catch { estado("sin micrófono", false); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && (e.key === "m" || e.key === "M")) { e.preventDefault(); $("#voz").click(); }
+});
+
+// ---------- arranque ----------
+texto.addEventListener("input", () => {
+  texto.style.height = "auto";
+  texto.style.height = Math.min(96, texto.scrollHeight) + "px";
+});
+enviarBtn.addEventListener("click", despachar);
+restaurarHilo();
+(async () => {
+  const e = await window.CMD.estado();
+  esActivo = !!e.activo;
+  arranque = !!e.arranque;
+  pintarActivo();
+  pintarArranque();
+  estado(e.servidor ? "base conectada" : "base apagada", e.servidor);
+  if (!e.activo) estado("desactivado", false);
+})();
+</script>
+</body>
+</html>

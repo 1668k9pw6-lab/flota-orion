@@ -231,7 +231,9 @@ textarea.pf-input{min-height:64px;resize:vertical}
 .pf-item{display:flex;align-items:center;gap:10px;background:#0d1929;border:1px solid #223950;border-radius:9px;padding:8px 10px}
 .pf-item span{flex:1;font-size:12px}
 .pf-item small{font:10px var(--mono,monospace);color:#7b96b5}
-.pf-item button{background:none;border:0;color:#ff9b9b;cursor:pointer;font-size:16px}
+.pf-item .pf-input{flex:1;min-width:0;padding:7px 8px;font-size:11px}
+.pf-item .pf-ag-rol{flex:1.4;color:#9fc4e0}
+.pf-item button{background:none;border:0;color:#ff9b9b;cursor:pointer;font-size:16px;flex:0 0 22px}
 .pf-nav{display:flex;justify-content:space-between;gap:10px;margin-top:20px;padding-top:14px;border-top:1px solid #1d3247}
 .pf-basePrev{border:1px solid #27405a;border-radius:14px;padding:20px;text-align:center;background:linear-gradient(160deg,#102338,#080f19)}
 .pf-basePrev .em{font-size:36px;filter:drop-shadow(0 0 12px currentColor)}
@@ -608,6 +610,7 @@ function irA(n) {
   root.querySelector("#pfAtras").style.display = paso === 0 ? "none" : "inline-block";
   root.querySelector("#pfSig").textContent = paso === ULTIMO ? "EMPEZAR" : "SIGUIENTE";
   root.querySelectorAll("#pfPasos i").forEach((e, i) => e.classList.toggle("on", i <= paso));
+  if (paso === 2) renderAgentes();
   if (paso === 3) pintarAvatarPreview(root.querySelector("#pfAvCanvas"), borrador.avatar, "__pfAv");
   if (paso === 4) {
     root.querySelector("#pfCapNombre").value = borrador.capitan.nombre || "";
@@ -637,6 +640,18 @@ function resumen() {
     `Tu cuartel y tu tripulación se guardan en este navegador y se aplican también en el móvil cuando abras la misma URL.`;
 }
 
+// Seleccionar una plantilla siembra el paso de agentes con copias editables.
+// Así se puede partir de un grupo listo y quitar/renombrar a gusto, o crear
+// uno desde cero pulsando "CREAR AGENTES DESDE CERO".
+function elegirEscuadron(e) {
+  if (!borrador || !e) return;
+  borrador.escuadron = e.id;
+  borrador.agentes = e.agentes.map((a) => ({ ...a }));
+  borrador.agentesCustom = e.agentes.map((a) => ({ ...a }));
+  sonar("seleccion");
+  irA(2);
+}
+
 function renderEscuadrones() {
   const box = plantilla().querySelector("#pfEscuadrones");
   box.innerHTML = "";
@@ -644,46 +659,57 @@ function renderEscuadrones() {
     const b = document.createElement("button");
     b.className = "pf-opc" + (borrador.escuadron === e.id ? " on" : "");
     b.dataset.squad = e.id;
-    b.innerHTML = `<span class="ic">${e.icono}</span><b>${esc(e.nombre)}</b><small>${esc(e.desc)}<br>${e.agentes.length} agentes</small>`;
-    b.onclick = () => {
-      borrador.escuadron = e.id;
-      borrador.agentes = e.agentes.map((a) => ({ ...a }));
-      borrador.agentesCustom = [];
-      sonar("seleccion");
-      irA(3);
-    };
+    b.innerHTML = `<span class="ic">${e.icono}</span><b>${esc(e.nombre)}</b><small>${esc(e.desc)}<br>${e.agentes.length} agentes · editable</small>`;
+    b.onclick = () => elegirEscuadron(e);
     box.appendChild(b);
   }
-  const custom = box.parentElement.parentElement.querySelector('[data-squad="custom"]');
-  if (custom) custom.classList.toggle("on", borrador.escuadron === "custom");
-  box.parentElement.parentElement.querySelectorAll("[data-squad]").forEach((b) => {
-    if (b.dataset.squad === "custom" && !b.onclick) {
-      b.onclick = () => { borrador.escuadron = "custom"; borrador.agentes = []; sonar("seleccion"); irA(2); };
-    }
-  });
+  const root = plantilla();
+  const custom = root.querySelector('[data-squad="custom"]');
+  if (custom) {
+    custom.classList.toggle("on", borrador.escuadron === "custom");
+    custom.onclick = () => {
+      borrador.escuadron = "custom";
+      borrador.agentes = [];
+      borrador.agentesCustom = [];
+      sonar("seleccion");
+      renderAgentes();
+      irA(2);
+    };
+  }
 }
 
 function renderAgentes() {
-  const root = plantilla();
-  const box = root.querySelector("#pfAgLista");
+  const box = plantilla().querySelector("#pfAgLista");
   box.innerHTML = "";
-  const lista = borrador.agentesCustom.length ? borrador.agentesCustom : borrador.agentes;
+  const lista = borrador.agentesCustom || [];
   if (!lista.length) {
-    box.innerHTML = '<div class="pf-sub">Todavía no hay agentes. Añade al menos uno.</div>';
+    box.innerHTML = '<div class="pf-sub">Todavía no hay agentes. Añade al menos uno para continuar.</div>';
     return;
   }
   for (const [i, a] of lista.entries()) {
     const d = document.createElement("div");
     d.className = "pf-item";
-    d.innerHTML = `<span><b>${esc(a.nombre)}</b> <small>· ${esc(a.rol || "Agente")}</small></span>`;
+    const nombre = document.createElement("input");
+    nombre.className = "pf-input pf-ag-nombre";
+    nombre.value = a.nombre;
+    nombre.maxLength = 30;
+    nombre.title = "Nombre del agente";
+    nombre.oninput = () => { a.nombre = nombre.value; };
+    const rol = document.createElement("input");
+    rol.className = "pf-input pf-ag-rol";
+    rol.value = a.rol || "";
+    rol.maxLength = 60;
+    rol.title = "Rol del agente";
+    rol.oninput = () => { a.rol = rol.value; };
     const x = document.createElement("button");
     x.textContent = "×";
+    x.title = "Quitar agente";
     x.onclick = () => {
       borrador.agentesCustom = borrador.agentesCustom.filter((_, j) => j !== i);
-      if (!borrador.agentesCustom.length) { borrador.escuadron = "custom"; borrador.agentes = []; }
+      borrador.escuadron = "custom";
       renderAgentes();
     };
-    d.appendChild(x);
+    d.append(nombre, rol, x);
     box.appendChild(d);
   }
 }
@@ -695,6 +721,10 @@ function abrirWizard(p) {
   root.querySelector("#pfWizard").hidden = false;
   root.querySelector("#pfPasos").innerHTML = TITULOS.map(() => "<i></i>").join("");
   borrador = JSON.parse(JSON.stringify(p));
+  // perfiles antiguos: si no tenían copia editable, se siembra desde su grupo
+  if (!borrador.agentesCustom?.length && borrador.agentes?.length) {
+    borrador.agentesCustom = borrador.agentes.map((a) => ({ ...a }));
+  }
   paso = 0;
   irA(0);
   renderEscuadrones();
@@ -728,8 +758,12 @@ async function finalizar() {
   if (modo !== "nuevo" || activo) borrador.id = activo?.id || borrador.id;
   borrador.tutorialVisto = root.querySelector("#pfNoTutorial").checked;
 
-  if (borrador.agentesCustom.length && onCrearAgentes) {
-    try { await onCrearAgentes(borrador.agentesCustom); } catch (e) { console.warn("No se pudieron crear agentes:", e.message); }
+  // lo que el usuario dejó en el paso 2 es la tripulación final; los agentes
+  // marcados como nuevos se contratan en el servidor una sola vez.
+  const nuevos = (borrador.agentesCustom || []).filter((a) => a.nuevo);
+  borrador.agentes = (borrador.agentesCustom || []).map(({ nuevo, ...a }) => a);
+  if (nuevos.length && onCrearAgentes) {
+    try { await onCrearAgentes(nuevos); } catch (e) { console.warn("No se pudieron crear agentes:", e.message); }
   }
 
   activo = borrador;
@@ -768,8 +802,7 @@ function cablear() {
   root.querySelector("#pfAtras").onclick = () => irA(paso - 1);
   root.querySelector("#pfSig").onclick = async () => {
     if (paso === 0) borrador.nombre = root.querySelector("#pfNombre").value.trim() || "Comandante";
-    if (paso === 1 && borrador.escuadron !== "custom") { irA(3); return; }
-    if (paso === 2 && borrador.escuadron === "custom" && !borrador.agentesCustom.length) {
+    if (paso === 2 && !borrador.agentesCustom.length) {
       root.querySelector("#pfAgError").textContent = "Añade al menos un agente para continuar";
       return;
     }
@@ -777,21 +810,19 @@ function cablear() {
     irA(paso + 1);
   };
 
-  // elección de escuadrón (la tarjeta "crear desde cero" se cablea aparte)
+  // las plantillas siempre llevan al paso editable de agentes
   root.querySelectorAll("#pfEscuadrones [data-squad]").forEach((b) => {
-    b.onclick = () => {
-      const e = ESCUADRONES.find((x) => x.id === b.dataset.squad);
-      if (!e) return;
-      borrador.escuadron = e.id;
-      borrador.agentes = e.agentes.map((a) => ({ ...a }));
-      borrador.agentesCustom = [];
-      sonar("seleccion");
-      irA(3);
-    };
+    b.onclick = () => elegirEscuadron(ESCUADRONES.find((x) => x.id === b.dataset.squad));
   });
-  root.querySelectorAll("[data-squad='custom']").forEach((b) => {
-    b.onclick = () => { borrador.escuadron = "custom"; borrador.agentes = []; borrador.agentesCustom = []; sonar("seleccion"); renderAgentes(); irA(2); };
-  });
+  const customCard = root.querySelector('[data-squad="custom"]');
+  if (customCard) customCard.onclick = () => {
+    borrador.escuadron = "custom";
+    borrador.agentes = [];
+    borrador.agentesCustom = [];
+    sonar("seleccion");
+    renderAgentes();
+    irA(2);
+  };
 
   root.querySelector("#pfAgAdd").onclick = () => {
     const nombre = root.querySelector("#pfAgNombre").value.trim();
@@ -804,6 +835,7 @@ function cablear() {
       rol: root.querySelector("#pfAgRol").value.trim() || "Apoyo especializado",
       especialidad: root.querySelector("#pfAgEsp").value.trim() || nombre,
       color: ACENTOS[borrador.agentesCustom.length % ACENTOS.length],
+      nuevo: true,
     });
     root.querySelector("#pfAgNombre").value = "";
     root.querySelector("#pfAgRol").value = "";

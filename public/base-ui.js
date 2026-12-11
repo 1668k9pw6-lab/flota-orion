@@ -942,9 +942,10 @@ async function despacharMision() {
   renderRoster();
   actualizarHud();
 
-  // el almirante va a la cabecera de la mesa
+  // el almirante va a la cabecera de la mesa y el comandante le entrega el sobre
   motor.moverA("almirante", ASIENTOS[0].x, ASIENTOS[0].y);
   motor.decir("almirante", voz("almirante", "convocado"), 6000);
+  prepararEntregaMision();
   $("#sbText").textContent = "Misión en curso...";
 
   const origenParam = origenActual ? `&origen=${encodeURIComponent(origenActual)}` : "";
@@ -1032,6 +1033,8 @@ function manejarEvento(d) {
         motor.moverA(id, silla.x, silla.y);
         setTimeout(() => motor.decir(id, voz(id, "convocado"), 2600), 300 + i * 260);
       });
+      // la cámara enseña al comandante, al capitán y a los convocados
+      motor.enfocar(["__usuario__", "almirante", ...d.ids], 6800);
       renderRoster();
       actualizarHud();
       break;
@@ -1040,6 +1043,7 @@ function manejarEvento(d) {
     case "recibe": {
       canalLinea(nombreDe(d.de), d.texto.replace(nombreDe(d.de) + " → ", ""), "orden", COLORES[d.de]);
       motor.activar(d.a, true);
+      motor.expresar(d.a, "pensativo", 2400);
       motor.decir(d.a, voz(d.a, "recibido", { tarea: d.tarea }), 7000);
       motor.enlace(d.de, d.a, 2800);
       sonar("traspaso");
@@ -1051,6 +1055,7 @@ function manejarEvento(d) {
     case "entrega": {
       canalLinea(nombreDe(d.agente), d.texto, "entrega", COLORES[d.agente] || "#3fd0c9");
       if (d.meta) canalMeta(metaTexto(d.meta));
+      motor.expresar(d.agente, "contento", 3000);
       motor.decir(d.agente, primeraLineaUtil(d.texto), 9000);
       agregarChat(d.agente, "assistant", d.texto, metaTexto(d.meta));
       sonar("entregado");
@@ -1067,6 +1072,7 @@ function manejarEvento(d) {
       sonar("fallo");
       marcarPaso(d.paso, "fallido");
       motor.activar(d.agente, false);
+      motor.expresar(d.agente, "triste", 3500);
       motor.decir(d.agente, voz(d.agente, "fallo"), 6000);
       break;
     }
@@ -1083,6 +1089,7 @@ function manejarEvento(d) {
       marcarFlujo("informe");
       canalInforme(d.texto, metaTexto(d.meta));
       agregarChat("almirante", "assistant", d.texto, metaTexto(d.meta));
+      motor.expresar("almirante", d.veredicto === "fallida" ? "serio" : "contento", 4000);
       motor.decir("almirante", primeraLineaUtil(d.texto), 10000);
       $("#mandoVer").textContent = "VEREDICTO: " + (d.veredicto || "—");
       break;
@@ -1155,6 +1162,7 @@ function finalizarMision(resumen) {
 
 function terminarTodo() {
   limpiarVida();
+  limpiarEntregaMision();
   estado.activos.clear();
   for (const e of motor.entidades) e.activo = false;
   renderRoster();
@@ -1568,6 +1576,24 @@ function conectarTareas() {
 }
 
 // ---------- ajustes persistentes ----------
+const NIVEL_PC = {
+  off: "PC: OFF",
+  workspace: "PC: ESPACIO DE TRABAJO",
+  proyecto: "PC: PROYECTO",
+  pc: "PC: ACCESO TOTAL",
+};
+
+function pintarPermisoPc() {
+  const b = $("#cbPc");
+  if (!b) return;
+  const nivel = ajustes.codigo || "off";
+  b.dataset.nivel = nivel;
+  b.textContent = NIVEL_PC[nivel] || NIVEL_PC.off;
+  b.title = nivel === "off"
+    ? "Los agentes NO pueden tocar archivos. Pulsa para activarlo."
+    : "Los agentes pueden crear y editar archivos. Pulsa para cambiarlo.";
+}
+
 function aplicarAjustes() {
   if (!motor) return;
   motor.noche = !!ajustes.noche;
@@ -1577,6 +1603,7 @@ function aplicarAjustes() {
   $("#bLluvia")?.classList.toggle("on", !!ajustes.lluvia);
   $("#bSonido")?.classList.toggle("on", !!ajustes.sonido);
   audioOn(!!ajustes.sonido);
+  pintarPermisoPc();
   if (ajustes.vidaAutonoma) programarVida();
   else if (!esActual && estado.activos.size === 0) limpiarVida();
 }
@@ -1592,7 +1619,6 @@ async function cargarAjustes() {
 function abrirAjustes() {
   $("#ajSonido").value = String(!!ajustes.sonido);
   $("#ajNoche").value = String(!!ajustes.noche);
-  $("#ajLluvia").value = String(!!ajustes.lluvia);
   $("#ajVida").value = String(!!ajustes.vidaAutonoma);
   $("#ajVelocidad").value = String(ajustes.velocidad || 1);
   $("#ajPermisos").value = ajustes.permisos || "lectura";
@@ -1631,7 +1657,6 @@ async function guardarAjustes() {
   const patch = {
     sonido: $("#ajSonido").value === "true",
     noche: $("#ajNoche").value === "true",
-    lluvia: $("#ajLluvia").value === "true",
     vidaAutonoma: $("#ajVida").value === "true",
     velocidad: Number($("#ajVelocidad").value) || 1,
     permisos,
@@ -1656,7 +1681,6 @@ function restaurarAjustes() {
   if (!confirm("¿Volver a los valores base?")) return;
   $("#ajSonido").value = "true";
   $("#ajNoche").value = "false";
-  $("#ajLluvia").value = "false";
   $("#ajVida").value = "true";
   $("#ajVelocidad").value = "1";
   $("#ajPermisos").value = "lectura";
@@ -2194,9 +2218,9 @@ async function iniciar() {
       const d = distPunteros();
       if (distPellizco > 0) {
         const c = centroPunteros();
-        const factor = Math.max(0.94, Math.min(1.06, d / distPellizco));
+        const factor = Math.max(0.88, Math.min(1.14, d / distPellizco));
         const anterior = centroAnterior;
-        if (anterior) motor.pan((c.x - anterior.x) * 0.75, (c.y - anterior.y) * 0.75);
+        if (anterior) motor.pan((c.x - anterior.x) * 0.9, (c.y - anterior.y) * 0.9);
         motor.zoomEn(factor, c.x, c.y);
         centroAnterior = c;
       }
@@ -2206,7 +2230,7 @@ async function iniciar() {
     if (punteros.size === 1) {
       const dx = p.x - ax, dy = p.y - ay;
       if (Math.abs(dx) + Math.abs(dy) > 4) movido = true;
-      if (movido) motor.pan(dx * 0.85, dy * 0.85);
+      if (movido) motor.pan(dx * 1.1, dy * 1.1);
       ax = p.x; ay = p.y;
       return;
     }
@@ -2241,11 +2265,82 @@ async function iniciar() {
     ev.preventDefault();
     const p = where(ev);
     const delta = Math.max(-120, Math.min(120, ev.deltaY));
-    motor.zoomEn(Math.exp(-delta * 0.0011), p.x, p.y);
+    motor.zoomEn(Math.exp(-delta * 0.002), p.x, p.y);
   }, { passive: false });
 
   
+// ---------- coreografía de entrega de misión ----------
+function prepararEntregaMision() {
+  if (!motor) return;
+  const pf = perfil();
+  let yo = motor.entidades.find((e) => e.id === "__usuario__");
+  if (!yo) {
+    yo = motor.agregarEntidad({
+      id: "__usuario__",
+      nombre: (pf?.nombre || "COMANDANTE").toUpperCase(),
+      color: pf?.avatar?.acento || "#e8b923",
+      gx: 23.4, gy: 27.4, sala: "reunion", ruta: [], destino: 0,
+      velocidad: 2.8, activo: false, sel: false, frame: 0, dir: "down", fase: 0,
+      caminando: false, pausa: 0,
+    });
+    registrarAvatar("__usuario__", { nombre: yo.nombre, color: yo.color });
+  }
+  // el comandante entra a la sala y entrega el sobre al capitán
+  motor.moverA("__usuario__", 25.0, 25.8, () => {
+    motor.decir("almirante", "Misión recibida. Convoco al estado mayor.", 4200);
+  });
+  motor.entregarSobre("__usuario__", "almirante", 6200);
+  motor.expresar("__usuario__", "serio", 5000);
+  motor.expresar("almirante", "sorprendido", 2600);
+  motor.enfocar(["__usuario__", "almirante"], 5200);
+}
+
+function limpiarEntregaMision() {
+  if (!motor) return;
+  motor.entrega = null;
+  motor.salaAlarma = null;
+  motor._enfocoHasta = 0;
+  motor.entidades = motor.entidades.filter((e) => e.id !== "__usuario__");
+}
+
+// ---------- navegación a salas ----------
+function irASala(id) {
+  if (!id || !motor || !SALAS[id]) return;
+  motor.centrarSala(id);
+  $("#crumbSala").textContent = (SALAS[id].corto || id).toUpperCase();
+  $$("#navSalas button").forEach((b) => b.classList.toggle("on", b.dataset.sala === id));
+  sonar("seleccion");
+}
+
 // ---------- barra de tarea (estilo chat) ----------
+const CB_PLANTILLAS = {
+  resumen: "Prepara un resumen ejecutivo con 3 conclusiones claras, los datos que las respaldan y los próximos pasos.",
+  investigar: "Investiga el tema con fuentes fiables. Separa hallazgos verificados, fuentes consultadas y dudas pendientes.",
+  plan: "Elabora un plan de acción con objetivos medibles, responsables, plazos y riesgos. Prioriza las tareas críticas.",
+  revisar: "Revisa el material adjunto. Detecta errores, riesgos y mejoras concretas, y propón una versión corregida.",
+};
+const CB_PRIOS = [
+  { id: "normal", etiqueta: "NORMAL", prefijo: "" },
+  { id: "alta", etiqueta: "ALTA", prefijo: "[PRIORIDAD ALTA] " },
+  { id: "urgente", etiqueta: "URGENTE", prefijo: "[URGENTE] " },
+];
+let cbPrioridad = "normal";
+
+function actualizarBarraHint() {
+  const hint = $("#cbHint");
+  if (!hint) return;
+  const p = CB_PRIOS.find((x) => x.id === cbPrioridad) || CB_PRIOS[0];
+  const n = (estado.adjuntos || []).length;
+  const adj = n ? `${n} archivo${n > 1 ? "s" : ""} · ` : "";
+  hint.textContent = `${adj}Prioridad ${p.etiqueta.toLowerCase()} · Enter envía, Mayús+Enter nueva línea · el Almirante reparte el trabajo.`;
+  const btn = $("#cbPrioridad");
+  if (btn) {
+    btn.dataset.prio = cbPrioridad;
+    btn.title = `Prioridad: ${p.etiqueta} · pulsa para cambiar`;
+  }
+  pintarPermisoPc();
+}
+
 function medirBarra() {
   const bar = $("#chatbar");
   if (!bar) return;
@@ -2272,10 +2367,13 @@ function enviarDesdeBarra() {
     toast("Hay una misión en curso. Espera a que termine.");
     return;
   }
+  const prefijo = (CB_PRIOS.find((x) => x.id === cbPrioridad) || CB_PRIOS[0]).prefijo;
   const oculto = $("#misionTexto");
-  if (oculto) oculto.value = texto;
+  if (oculto) oculto.value = prefijo + texto;
   t.value = "";
   ajustarAltoBarra();
+  cbPrioridad = "normal";
+  actualizarBarraHint();
   sonar("seleccion");
   despacharMision();
 }
@@ -2293,6 +2391,44 @@ function conectarBarra() {
   });
 
   $("#cbAdjuntar").onclick = () => $("#misionArchivos").click();
+  $("#cbPc").onclick = () => { abrirAjustes(); setTimeout(() => $("#ajCodigo")?.focus(), 200); };
+
+  const cajaPlantillas = $("#cbPlantillas");
+  $("#cbPlantilla").onclick = (e) => {
+    e.stopPropagation();
+    if (!cajaPlantillas) return;
+    cajaPlantillas.hidden = !cajaPlantillas.hidden;
+    sonar("abrir");
+  };
+  cajaPlantillas?.querySelectorAll("[data-plantilla]").forEach((b) => {
+    b.onclick = () => {
+      const texto = CB_PLANTILLAS[b.dataset.plantilla] || "";
+      t.value = t.value.trim() ? `${t.value.trim()}\n${texto}` : texto;
+      cajaPlantillas.hidden = true;
+      ajustarAltoBarra();
+      t.focus();
+      sonar("seleccion");
+    };
+  });
+  document.addEventListener("click", (e) => {
+    if (cajaPlantillas && !cajaPlantillas.hidden && !cajaPlantillas.contains(e.target) && e.target.id !== "cbPlantilla") {
+      cajaPlantillas.hidden = true;
+    }
+  });
+
+  $("#cbPrioridad").onclick = () => {
+    const i = CB_PRIOS.findIndex((x) => x.id === cbPrioridad);
+    cbPrioridad = CB_PRIOS[(i + 1) % CB_PRIOS.length].id;
+    actualizarBarraHint();
+    sonar("click");
+  };
+  $("#cbProgramar").onclick = () => {
+    if (t.value.trim()) $("#tarTexto").value = t.value.trim();
+    $("#modalNueva").classList.remove("on");
+    abrirTareas();
+    sonar("abrir");
+  };
+
   $("#cbAvanzado").onclick = () => {
     $("#modalNueva").classList.add("on");
     if (t.value.trim()) $("#misionTexto").value = t.value.trim();
@@ -2303,14 +2439,12 @@ function conectarBarra() {
   $("#misionArchivos").addEventListener("change", () => {
     setTimeout(() => {
       renderAdjuntos("adjuntos", "#cbAdj");
-      const n = (estado.adjuntos || []).length;
-      $("#cbHint").textContent = n
-        ? `${n} archivo${n > 1 ? "s" : ""} adjunto${n > 1 ? "s" : ""} · el Almirante los revisará antes de repartir`
-        : "El Almirante reparte el trabajo entre la tripulación.";
+      actualizarBarraHint();
     }, 260);
   });
 
   ajustarAltoBarra();
+  actualizarBarraHint();
   if (typeof ResizeObserver !== "undefined") {
     new ResizeObserver(medirBarra).observe($("#chatbar"));
   }
@@ -2595,14 +2729,132 @@ async function revisarProveedores() {
   $("#misionArchivos").onchange = (e) => seleccionarAdjuntos(e.target, "adjuntos", "#misionAdjLista");
   $("#bAgregarSubtarea").onclick = agregarSubtarea;
 
-  async function alternarLluvia() {
-  const on = !ajustes.lluvia;
-  ajustes.lluvia = on;
-  motor.setLluvia(on);
-  sonar(on ? "lluvia" : "click");
-  try {
-    await api("/api/ajustes", { method: "POST", body: JSON.stringify({ lluvia: on }) });
-  } catch {}
+// ---------- voz: dictar la tarea y enviarla ----------
+let vozRecon = null;
+let vozEscuchando = false;
+let vozAutoEnviar = true;
+
+function soporteVoz() {
+  return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+function pintarEstadoVoz(on) {
+  const b = $("#cbVoz");
+  if (!b) return;
+  b.classList.toggle("on", !!on);
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.title = on ? "Escuchando… pulsa para cancelar" : "Dictar la tarea por voz";
+  $("#chatbar")?.classList.toggle("escuchando", !!on);
+  const hint = $("#cbHint");
+  if (hint) {
+    hint.textContent = on
+      ? "ESCUCHANDO · habla con naturalidad. Se envía sola al terminar."
+      : "El Almirante reparte el trabajo entre la tripulación.";
+  }
+}
+
+function cancelarVoz() {
+  try { vozRecon?.stop(); } catch {}
+  vozEscuchando = false;
+  pintarEstadoVoz(false);
+}
+
+function conectarVoz() {
+  const btn = $("#cbVoz");
+  if (!btn) return;
+
+  if (!soporteVoz()) {
+    btn.classList.add("sin-soporte");
+    btn.title = "Este navegador no dicta por voz. Usa Chrome o Edge, o adjunta un audio.";
+    btn.onclick = () => {
+      toast("Este navegador no reconoce voz. Abre la base en Chrome o Edge, o adjunta un audio.");
+      $("#misionArchivos")?.click();
+    };
+    return;
+  }
+
+  const Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  btn.onclick = () => {
+    if (vozEscuchando) { cancelarVoz(); sonar("click"); return; }
+
+    const t = $("#cbTexto");
+    vozRecon = new Reco();
+    vozRecon.lang = "es-CO";
+    vozRecon.continuous = false;
+    vozRecon.interimResults = true;
+    vozRecon.maxAlternatives = 1;
+
+    let final = "";
+    let base = (t?.value || "").trim();
+
+    vozRecon.onstart = () => {
+      vozEscuchando = true;
+      pintarEstadoVoz(true);
+      sonar("abrir");
+    };
+
+    vozRecon.onresult = (e) => {
+      let parcial = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) final += r[0].transcript;
+        else parcial += r[0].transcript;
+      }
+      if (t) {
+        t.value = [base, (final + parcial).trim()].filter(Boolean).join(" ");
+        ajustarAltoBarra();
+      }
+    };
+
+    vozRecon.onerror = (e) => {
+      vozEscuchando = false;
+      pintarEstadoVoz(false);
+      const motivo = {
+        "not-allowed": "El navegador bloqueó el micrófono. Permite el acceso y reintenta.",
+        "service-not-allowed": "El navegador bloqueó el micrófono. Permite el acceso y reintenta.",
+        "no-speech": "No escuché nada. Pulsa el micrófono y habla más cerca.",
+        "audio-capture": "No encuentro un micrófono conectado.",
+        network: "Sin conexión para el dictado. Revisa la red.",
+      }[e.error] || `No pude dictar (${e.error}).`;
+      toast(motivo);
+      sonar("fallo");
+    };
+
+    vozRecon.onend = () => {
+      vozEscuchando = false;
+      pintarEstadoVoz(false);
+      const texto = ($("#cbTexto")?.value || "").trim();
+      if (!texto) return;
+      sonar("exito");
+      if (vozAutoEnviar) {
+        setTimeout(() => enviarDesdeBarra(), 350);
+      } else {
+        toast("Dictado listo. Pulsa ➤ para enviarlo.");
+      }
+    };
+
+    try {
+      vozRecon.start();
+    } catch (err) {
+      toast("No pude abrir el micrófono: " + err.message);
+    }
+  };
+
+  // mantener pulsado = dictar sin enviar automáticamente
+  let tPulsacion = 0;
+  btn.addEventListener("pointerdown", () => { tPulsacion = Date.now(); });
+  btn.addEventListener("pointerup", () => {
+    vozAutoEnviar = Date.now() - tPulsacion < 700;
+  });
+
+  // atajo: Ctrl + M
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && (e.key === "m" || e.key === "M")) {
+      e.preventDefault();
+      btn.click();
+    }
+  });
 }
 
 // ---------- menú de opciones ----------
@@ -2641,7 +2893,22 @@ async function revisarProveedores() {
     toast(`Bienvenido, ${pf.nombre}`);
   });
 
+  // barra de salas: botones grandes y con nombre, en vez de un <select> pequeño
+  const barraSalas = $("#navSalas");
+  if (barraSalas) {
+    for (const [id, s] of Object.entries(SALAS)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.sala = id;
+      b.textContent = s.corto || s.nombre;
+      b.title = `Ir a ${s.nombre}`;
+      b.onclick = () => irASala(id);
+      barraSalas.appendChild(b);
+    }
+  }
+
   const accionesMenu = {
+    escuadron: () => abrirPersonalizacion(1),
     miPerfil: () => abrirPersonalizacion(3),
     tutorial: () => abrirPersonalizacion(0),
     cambiarPerfil: cerrarSesion,
@@ -2671,16 +2938,14 @@ async function revisarProveedores() {
 
   $("#navSala").onchange = (e) => {
     const id = e.target.value;
-    if (!id || !motor) return;
-    motor.centrarSala(id);
-    $("#crumbSala").textContent = (SALAS[id]?.corto || id).toUpperCase();
-    sonar("seleccion");
+    if (id) irASala(id);
     e.target.value = "";
   };
   $("#bCentrar").onclick = () => { motor.centrar(); $("#crumbSala").textContent = "PUENTE"; sonar("click"); };
   $("#bProvAgregar").onclick = agregarProveedor;
   $("#cxCopiarTodas").onclick = copiarEnlaceMovil;
   conectarBarra();
+  conectarVoz();
   conectarTareas();
   $("#bProvRefresh").onclick = () => abrirProveedores(true);
   $("#bEquipoEnviar").onclick = enviarEquipo;

@@ -1,0 +1,9 @@
+{
+  "name": "comandante-orion",
+  "version": "1.0.0",
+  "description": "Comandante ORION: asistente residente en el dispositivo, invocable en cualquier momento para enviar misiones a la flota.",
+  "main": "main.js",
+  "author": "Flota ORION",
+  "license": "MIT",
+  "private": true
+}

@@ -247,13 +247,33 @@ const SILUETA = [
   [17, 29, 5, 2], // bota der
 ];
 
+// ---------- expresiones ----------
+// Se aplican sobre el sprite de 32x32: cejas, ojos y boca cambian según el
+// estado del agente (hablando, alerta, concentration, descanso...).
+const EXPRESIONES = {
+  neutral:     { ceja: 0, ojo: 2, boca: "linea" },
+  contento:    { ceja: -1, ojo: 2, boca: "sonrisa" },
+  serio:       { ceja: 1, ojo: 2, boca: "linea" },
+  sorprendido: { ceja: -2, ojo: 3, boca: "o" },
+  enojado:     { ceja: 2, ojo: 1, boca: "frown" },
+  pensativo:   { ceja: 0, ojo: 1, boca: "sesgo" },
+  dormido:     { ceja: 0, ojo: 0, boca: "linea" },
+  hablando:    { ceja: 0, ojo: 2, boca: "habla" },
+  triste:      { ceja: 2, ojo: 1, boca: "frown" },
+};
+
+export const LISTA_EXPRESIONES = Object.keys(EXPRESIONES);
+
 /**
  * Pinta el avatar 32x32 en el contexto (asumiendo translate/escala ya aplicados).
  * frame: 0 idle | 1 paso A | 2 paso B
  * dir: down | up | left | right
+ * expresion: neutral | contento | serio | sorprendido | enojado |
+ *            pensativo | dormido | hablando | triste
  */
-export function pintarAvatar(ctx, id, frame = 0, dir = "down") {
+export function pintarAvatar(ctx, id, frame = 0, dir = "down", expresion = "neutral") {
   const a = AVATARES[id] || registrarAvatar(id);
+  const ex = EXPRESIONES[expresion] || EXPRESIONES.neutral;
 
   const R = (x, y, w, h, c) => {
     ctx.fillStyle = c;
@@ -316,40 +336,40 @@ export function pintarAvatar(ctx, id, frame = 0, dir = "down") {
   R(x1 - 2, 23, 2, 2, oscurecer(a.uniforme, 0.3));
 
   // emblema de pecho
-  const ex = 15;
+  const emX = 15;
   switch (a.emblema) {
     case "estrella":
-      P(ex, 19, a.franja);
-      P(ex - 1, 20, a.franja);
-      P(ex + 1, 20, a.franja);
-      P(ex, 21, a.franja);
+      P(emX, 19, a.franja);
+      P(emX - 1, 20, a.franja);
+      P(emX + 1, 20, a.franja);
+      P(emX, 21, a.franja);
       break;
     case "brujula":
-      P(ex, 19, a.franja);
-      P(ex, 20, aclarar(a.franja, 0.5));
-      P(ex, 21, a.franja);
+      P(emX, 19, a.franja);
+      P(emX, 20, aclarar(a.franja, 0.5));
+      P(emX, 21, a.franja);
       break;
     case "llave":
-      R(ex, 19, 1, 3, a.franja);
-      P(ex + 1, 19, a.franja);
+      R(emX, 19, 1, 3, a.franja);
+      P(emX + 1, 19, a.franja);
       break;
     case "onda":
-      R(ex - 1, 19, 3, 1, a.franja);
-      P(ex, 20, a.franja);
-      P(ex, 21, a.franja);
+      R(emX - 1, 19, 3, 1, a.franja);
+      P(emX, 20, a.franja);
+      P(emX, 21, a.franja);
       break;
     case "carpeta":
-      R(ex - 1, 19, 3, 3, a.franja);
-      R(ex - 1, 19, 3, 1, aclarar(a.franja, 0.35));
+      R(emX - 1, 19, 3, 3, a.franja);
+      R(emX - 1, 19, 3, 1, aclarar(a.franja, 0.35));
       break;
     case "ojo":
-      R(ex - 1, 20, 3, 1, a.franja);
-      P(ex, 20, "#12161c");
+      R(emX - 1, 20, 3, 1, a.franja);
+      P(emX, 20, "#12161c");
       break;
     case "calavera":
-      R(ex - 1, 19, 3, 2, a.franja);
-      P(ex - 1, 21, a.franja);
-      P(ex + 1, 21, a.franja);
+      R(emX - 1, 19, 3, 2, a.franja);
+      P(emX - 1, 21, a.franja);
+      P(emX + 1, 21, a.franja);
       break;
   }
 
@@ -389,35 +409,62 @@ export function pintarAvatar(ctx, id, frame = 0, dir = "down") {
     R(20, 5, 1, 4, a.pelo);
     R(12, 5, 6, 1, aclarar(a.pelo, 0.18));
 
-    // cejas
-    R(12, 8, 3, 1, a.pelo);
-    R(17, 8, 3, 1, a.pelo);
-    // ojos
+    // cejas (inclinadas según ánimo)
+    const cy = 8 - ex.ceja;
+    R(12, cy, 3, 1, a.pelo);
+    R(17, cy, 3, 1, a.pelo);
+    if (expresion === "enojado" || expresion === "triste") {
+      P(14, cy + 1, a.pelo);
+      P(17, cy + 1, a.pelo);
+    } else if (expresion === "contento" || expresion === "sorprendido") {
+      P(12, cy + 1, a.pelo);
+      P(19, cy + 1, a.pelo);
+    }
+
+    // ojos: el alto cambia con la expresión y se cierran al dormir/parpadear
+    const altoOjo = Math.max(0, ex.ojo - 1);
+    const ojo = (x) => {
+      if (altoOjo <= 0) { R(x, 10, 3, 1, oscurecer(a.pielS, 0.35)); return; }
+      R(x, 9, 2, altoOjo, BASE.ojos);
+      P(x + (dir === "left" ? 0 : 1), 9 + Math.max(1, altoOjo - 1), BASE.pupila);
+      if (altoOjo >= 3) P(x, 9, "#ffffff"); // brillo
+    };
     if (dir === "left") {
-      R(12, 9, 2, 2, BASE.ojos);
-      P(12, 10, BASE.pupila);
+      ojo(12);
       R(18, 9, 2, 1, a.pielS);
     } else if (dir === "right") {
-      R(18, 9, 2, 2, BASE.ojos);
-      P(19, 10, BASE.pupila);
+      ojo(18);
       R(12, 9, 2, 1, a.pielS);
     } else {
-      R(12, 9, 2, 2, BASE.ojos);
-      R(18, 9, 2, 2, BASE.ojos);
-      P(13, 10, BASE.pupila);
-      P(18, 10, BASE.pupila);
+      ojo(12);
+      ojo(18);
     }
     // nariz
     P(15, 11, a.pielS);
     P(16, 11, a.pielS);
+
     // boca
-    if (a.barba) {
-      R(13, 12, 6, 2, oscurecer(a.pelo, 0.2));
+    const boca = ex.boca;
+    if (a.barba) R(13, 12, 6, 2, oscurecer(a.pelo, 0.2));
+    if (a.barba === 2) {
+      R(12, 11, 8, 1, oscurecer(a.pelo, 0.2));
+      R(13, 13, 6, 1, oscurecer(a.pelo, 0.3));
+    }
+    if (boca === "sonrisa") {
       R(14, 12, 4, 1, BASE.boca);
-      if (a.barba === 2) {
-        R(12, 11, 8, 1, oscurecer(a.pelo, 0.2));
-        R(13, 13, 6, 1, oscurecer(a.pelo, 0.3));
-      }
+      P(13, 11, BASE.boca); P(18, 11, BASE.boca);
+    } else if (boca === "o") {
+      R(15, 12, 2, 2, BASE.boca);
+      P(15, 12, "#3a1f1f");
+    } else if (boca === "frown") {
+      R(14, 13, 4, 1, BASE.boca);
+      P(13, 12, BASE.boca); P(18, 12, BASE.boca);
+    } else if (boca === "sesgo") {
+      R(14, 12, 3, 1, BASE.boca);
+      P(17, 11, BASE.boca);
+    } else if (boca === "habla") {
+      R(14, 12, 4, 2, BASE.boca);
+      R(15, 13, 2, 1, "#3a1f1f");
     } else {
       R(14, 12, 4, 1, BASE.boca);
       P(14, 12, oscurecer(BASE.boca, 0.3));
@@ -539,13 +586,13 @@ export function pintarAvatar(ctx, id, frame = 0, dir = "down") {
 }
 
 /** canvas cuadrado con el avatar pintado */
-export function canvasAvatar(id, tam = 72, dir = "down") {
+export function canvasAvatar(id, tam = 72, dir = "down", expresion = "neutral") {
   const c = document.createElement("canvas");
   c.width = 32;
   c.height = 32;
   const ctx = c.getContext("2d");
   ctx.imageSmoothingEnabled = false;
-  pintarAvatar(ctx, id, 0, dir);
+  pintarAvatar(ctx, id, 0, dir, expresion);
   c.style.width = tam + "px";
   c.style.height = tam + "px";
   c.style.imageRendering = "pixelated";
@@ -553,7 +600,7 @@ export function canvasAvatar(id, tam = 72, dir = "down") {
 }
 
 /** retrato grande para el expediente: fondo, halo y marco */
-export function canvasRetrato(id, w = 116, h = 132) {
+export function canvasRetrato(id, w = 116, h = 132, expresion = "neutral") {
   const a = AVATARES[id] || registrarAvatar(id);
   const esc = 3;
   const c = document.createElement("canvas");
@@ -595,7 +642,7 @@ export function canvasRetrato(id, w = 116, h = 132) {
   ctx.save();
   ctx.translate(w / 2 - 16 * esc, h / 2 - 16 * esc + 8);
   ctx.scale(esc, esc);
-  pintarAvatar(ctx, id, 0, "down");
+  pintarAvatar(ctx, id, 0, "down", expresion);
   ctx.restore();
 
   // marco

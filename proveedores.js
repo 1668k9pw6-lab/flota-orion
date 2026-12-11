@@ -107,6 +107,16 @@ const CATALOGO = {
   },
 };
 
+// ---------- modelos con capacidad de ver / oír ----------
+// El modelo de texto no sirve para una foto: hay que llamar a uno multimodal.
+// Se prueban en orden hasta que uno responda.
+const MODELOS_VISION = {
+  openrouter: ["openai/gpt-4o-mini", "google/gemini-2.5-flash-lite", "anthropic/claude-3.5-haiku"],
+  openai: ["gpt-4o-mini", "gpt-4.1-mini"],
+  gemini: ["gemini-2.0-flash", "gemini-1.5-flash"],
+  groq: ["meta-llama/llama-4-scout-17b-16e-instruct"],
+};
+
 // ---------- estado en memoria ----------
 const RUNTIME = new Map(); // "proveedor::indice" -> {usos, fallos, agotadaHasta, ultimoError, ok}
 
@@ -427,6 +437,42 @@ async function llamar(sistema, mensajes, { maxTokens = 2000, temperatura = 0.6, 
   throw new Error(ultimo ? ultimo.message : "Ningún proveedor respondió");
 }
 
+/**
+ * Llamada con un modelo concreto con capacidad de visión. Recorre proveedores y
+ * claves igual que `llamar`, pero forzando los modelos multimodales del catálogo.
+ */
+async function llamarMultimodal(sistema, mensajes, { capacidad = "vision", maxTokens = 900, temperatura = 0.2, timeoutMs = 120000 } = {}) {
+  if (!configurado()) {
+    const e = new Error("SIN_PROVEEDOR");
+    e.sinProveedor = true;
+    throw e;
+  }
+  const mapa = MODELOS_VISION;
+  let ultimo = null;
+
+  for (const cand of candidatos()) {
+    const lista = mapa[cand.prov.id];
+    if (!lista || !lista.length) continue;
+    for (const modelo of lista) {
+      try {
+        return await llamarCandidato(
+          { ...cand, prov: { ...cand.prov, modelo } },
+          mensajes, sistema, maxTokens, temperatura, timeoutMs
+        );
+      } catch (e) {
+        ultimo = e;
+        if (e.claveMala) break;          // clave muerta: siguiente proveedor
+        if (e.cuota) break;              // sin saldo para esta capacidad
+      }
+    }
+  }
+  throw new Error(
+    ultimo
+      ? ultimo.message
+      : "Ningún proveedor configurado puede ver imágenes. Añade una clave de OpenRouter, OpenAI o Gemini en Ajustes → API de IA."
+  );
+}
+
 // ---------- pruebas y edición ----------
 async function probar(provId, indice) {
   const prov = CFG.proveedores[provId];
@@ -523,7 +569,9 @@ function fijarModelo(provId, modelo, respaldos) {
 
 module.exports = {
   CATALOGO,
+  MODELOS_VISION,
   llamar,
+  llamarMultimodal,
   elegir,
   estado,
   configurado,

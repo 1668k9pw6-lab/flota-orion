@@ -8,7 +8,7 @@ import { pintarAvatar } from "./avatares.js";
 const TW = 40;   // ancho de tile iso
 const TH = 20;   // alto de tile iso
 const MARGEN = 90;
-const SS = 2;    // supermuestreo del lienzo estático
+const SS = 1.5;  // supermuestreo del lienzo estático (menos RAM/GPU en PC)
 
 export const GX = 54;
 export const GY = 54;
@@ -317,7 +317,7 @@ export class Base {
     this.camX = 0; this.camY = 0;
     this.camTX = 0; this.camTY = 0; this.zoomT = 1;
     this.t = 0;
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = Math.min(1.5, window.devicePixelRatio || 1);
     this.velocidad = 1;
     this.panelAbierto = false;
     this.noche = false;
@@ -331,13 +331,16 @@ export class Base {
     this.chispas = [];
     this.radar = 0;
     this._etiquetas = [];
+    this.entrega = null;      // sobre misión en camino
+    this.salaAlarma = null;   // luz roja temporal en una sala
+    this._enfocoHasta = 0;    // la cámara vuelve sola al terminar el enfoque
 
     this.estatico = document.createElement("canvas");
     this.estatico.width = Math.ceil(W_MUNDO * SS);
     this.estatico.height = Math.ceil(H_MUNDO * SS);
     this.est = this.estatico.getContext("2d");
 
-    this.estrellas = Array.from({ length: 240 }, () => ({
+    this.estrellas = Array.from({ length: 140 }, () => ({
       x: Math.random(), y: Math.random(),
       r: 0.4 + Math.random() * 1.3,
       a: 0.18 + Math.random() * 0.6,
@@ -370,7 +373,35 @@ export class Base {
     this.cv.width = Math.floor(this.W * this.dpr);
     this.cv.height = Math.floor(this.H * this.dpr);
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    // el fondo y el viñetado son estáticos: se calculan una vez por resize
+    // en vez de crear tres degradados radiales en cada frame (ahorro en PC).
+    this.prepararCapas();
     if (this.zoom) this.encajar(true);
+  }
+
+  prepararCapas() {
+    const fondo = document.createElement("canvas");
+    fondo.width = Math.max(1, Math.floor(this.W));
+    fondo.height = Math.max(1, Math.floor(this.H));
+    const c = fondo.getContext("2d");
+    const g = c.createLinearGradient(0, 0, 0, this.H);
+    g.addColorStop(0, "#060a18"); g.addColorStop(0.45, "#081324"); g.addColorStop(1, "#03060e");
+    c.fillStyle = g; c.fillRect(0, 0, this.W, this.H);
+    const neb = c.createRadialGradient(this.W * 0.22, this.H * 0.18, 10, this.W * 0.22, this.H * 0.18, this.H * 0.9);
+    neb.addColorStop(0, "rgba(50,90,180,.16)"); neb.addColorStop(1, "rgba(50,90,180,0)");
+    c.fillStyle = neb; c.fillRect(0, 0, this.W, this.H);
+    const neb2 = c.createRadialGradient(this.W * 0.85, this.H * 0.8, 10, this.W * 0.85, this.H * 0.8, this.H * 0.7);
+    neb2.addColorStop(0, "rgba(20,120,140,.12)"); neb2.addColorStop(1, "rgba(20,120,140,0)");
+    c.fillStyle = neb2; c.fillRect(0, 0, this.W, this.H);
+    this._fondo = fondo;
+
+    const vig = document.createElement("canvas");
+    vig.width = fondo.width; vig.height = fondo.height;
+    const v = vig.getContext("2d");
+    const vg = v.createRadialGradient(this.W / 2, this.H / 2, this.H * 0.36, this.W / 2, this.H / 2, this.H * 1.05);
+    vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.24)");
+    v.fillStyle = vg; v.fillRect(0, 0, this.W, this.H);
+    this._vineta = vig;
   }
 
   encajar(snap = false) {
@@ -438,7 +469,7 @@ export class Base {
   /** Zoom suave alrededor de un punto de pantalla (cursor o pellizco). */
   zoomEn(factor, sx = this.W / 2, sy = this.H / 2) {
     const z0 = this.zoomT;
-    const z1 = Math.max(this.zoomMin, Math.min(2.6, z0 * Math.max(0.86, Math.min(1.16, factor))));
+    const z1 = Math.max(this.zoomMin, Math.min(2.6, z0 * Math.max(0.78, Math.min(1.28, factor))));
     if (Math.abs(z1 - z0) < 0.0001) return;
     const wx = (sx - this.camTX) / z0;
     const wy = (sy - this.camTY) / z0;
@@ -447,8 +478,8 @@ export class Base {
     this.camTY = sy - wy * z1;
     this.limitarCam();
   }
-  zoomIn() { this.zoomEn(1.12); }
-  zoomOut() { this.zoomEn(1 / 1.12); }
+  zoomIn() { this.zoomEn(1.18); }
+  zoomOut() { this.zoomEn(1 / 1.18); }
   pan(dx, dy) {
     // el arrastre es 1:1 pero con inercia suave; se limita a la caja del buque
     this.camTX += dx;
@@ -458,6 +489,38 @@ export class Base {
     this.camY = this.camTY;
   }
   centrar() { this.encajar(); this.limitarCam(); }
+
+  /** Enfoca automáticamente a un grupo de entidades y vuelve al encuadre al terminar. */
+  enfocar(ids, ms = 5000) {
+    const pts = ids
+      .map((id) => this.entidades.find((e) => e.id === id))
+      .filter(Boolean)
+      .map((e) => this.proyectar(e.gx, e.gy, e.z || 0));
+    if (!pts.length) return;
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const margenX = 190, margenY = 210;
+    const z = Math.max(this.zoomMin, Math.min(1.85,
+      Math.min((this.W - 70) / (maxX - minX + margenX * 2), (this.H - 170) / (maxY - minY + margenY * 2))
+    ));
+    this.zoomT = z;
+    this.camTX = this.W / 2 - ((minX + maxX) / 2) * z;
+    this.camTY = this.H / 2 - ((minY + maxY) / 2) * z;
+    this.limitarCam();
+    this._enfocoHasta = this.t + ms;
+  }
+
+  /** Enciende la luz roja de una sala durante un rato. */
+  alarmaSala(id, ms = 6000) {
+    this.salaAlarma = { id, hasta: this.t + ms, inicio: this.t };
+  }
+
+  /** El sobre viaja de quien entrega a quien recibe. */
+  entregarSobre(de, a, ms = 6500) {
+    this.entrega = { de, a, inicio: this.t, hasta: this.t + ms };
+    this.alarmaSala("reunion", ms + 1600);
+  }
 
   proyectar(gx, gy, gz = 0) {
     return { x: OX + (gx - gy) * (TW / 2), y: OY + (gx + gy) * (TH / 2) - gz };
@@ -606,20 +669,20 @@ export class Base {
     ctx.fill();
     ctx.restore();
 
-    // estelas y reflejos
-    for (let k = 0; k < 22; k++) {
-      const gy = 4 + k * 2.4;
-      const x0 = 6 + (k % 5) * 1.6;
-      const x1 = 46 - ((k + 3) % 6) * 2.2;
+    // estelas y reflejos: solo bajo el casco (si se dejan sueltas cruzan la base)
+    for (let k = 0; k < 14; k++) {
+      const gy = 8 + k * 3.1;
+      const x0 = 9 + (k % 4) * 1.4;
+      const x1 = 42 - ((k + 3) % 5) * 2.0;
       const p1 = this.proyectar(x0, gy, z + 1);
       const p2 = this.proyectar(x1, gy, z + 1);
-      this.linea(p1, p2, `rgba(90,225,245,${0.03 + (k % 3) * 0.02})`, 2, ctx);
+      this.linea(p1, p2, `rgba(90,225,245,${0.025 + (k % 3) * 0.015})`, 2, ctx);
     }
 
-    // brillo justo bajo la quilla
+    // brillo justo bajo la quilla (tenue: el casco debe cerrar la silueta)
     const q = this.proyectar(26, 30, Z_BAJA - QUILLA + 2);
     const g2 = ctx.createRadialGradient(q.x, q.y, 8, q.x, q.y, 240);
-    g2.addColorStop(0, "rgba(140,250,255,.20)");
+    g2.addColorStop(0, "rgba(140,250,255,.10)");
     g2.addColorStop(1, "rgba(60,200,225,0)");
     ctx.save();
     ctx.fillStyle = g2;
@@ -664,18 +727,27 @@ export class Base {
       if (nx + ny <= 0) continue; // cara trasera
       const q4 = [arriba[i], arriba[j], abajo[j], abajo[i]];
       const g = ctx.createLinearGradient(0, arriba[i].y, 0, abajo[i].y);
-      g.addColorStop(0, "#1d3a4e");
-      g.addColorStop(0.45, "#122b3c");
-      g.addColorStop(1, "#071620");
+      g.addColorStop(0, "#20415a");
+      g.addColorStop(0.45, "#132f42");
+      g.addColorStop(1, "#061420");
       this.poly(q4, g, ctx);
       this.linea(arriba[i], arriba[j], "rgba(140,240,255,.85)", 2.4, ctx);
+
+      // tracas del casco: las planchas horizontales que lo hacen leer como metal
+      for (let k = 1; k <= 4; k++) {
+        const t = k / 5;
+        const za = Z_BAJA - 4 - (QUILLA - 4) * t;
+        const pa = this.proyectar(p.x, p.y, za);
+        const pb = this.proyectar(q.x, q.y, za);
+        this.linea(pa, pb, "rgba(110,200,235,.16)", 1, ctx);
+      }
     }
 
     // quilla luminosa
     const q = abajo.map((p) => ({ x: p.x, y: p.y }));
     ctx.save();
-    ctx.strokeStyle = "rgba(110,235,255,.55)";
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(110,235,255,.42)";
+    ctx.lineWidth = 3;
     ctx.beginPath();
     q.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
     ctx.closePath(); ctx.stroke();
@@ -775,9 +847,9 @@ export class Base {
 
     // muros gruesos: la cara superior es lo que hace que se lea como corte
     if (!abierta) {
-      const T = 0.9;
-      const top = mix("#33485c", acento, 0.26);
-      const cols = { top, left: oscuro(top, 0.45), right: oscuro(top, 0.28) };
+      const T = 1.25;
+      const top = mix("#6d8ea6", acento, 0.34);
+      const cols = { top, left: oscuro(top, 0.42), right: oscuro(top, 0.24) };
 
       this.caja(x, y, z, w, T, MURO, cols, ctx);
       this.caja(x, y + T, z, T, h - T, MURO, cols, ctx);
@@ -795,8 +867,8 @@ export class Base {
         this.linea(a, b, "rgba(0,0,0,.35)", 1, ctx);
       }
 
-      const topP = mix("#2a3d4f", acento, 0.16);
-      const colsP = { top: topP, left: oscuro(topP, 0.5), right: oscuro(topP, 0.34) };
+      const topP = mix("#5b7688", acento, 0.22);
+      const colsP = { top: topP, left: oscuro(topP, 0.46), right: oscuro(topP, 0.3) };
       this.caja(x, y + h - T, z, w, T, PARAPETO, colsP, ctx);
       this.caja(x + w - T, y + T, z, T, h - 2 * T, PARAPETO, colsP, ctx);
       this.linea(this.proyectar(x, y + h, z + PARAPETO), this.proyectar(x + w, y + h, z + PARAPETO), rgba(acento, 0.55), 1.6, ctx);
@@ -1532,7 +1604,15 @@ export class Base {
   activar(id, on) { const e = this.entidades.find((k) => k.id === id); if (e) e.activo = !!on; }
   decir(id, texto, ms = 4500) {
     const e = this.entidades.find((k) => k.id === id);
-    if (e) e.burbuja = { texto: String(texto).slice(0, 190), hasta: this.t + ms };
+    if (e) {
+      e.burbuja = { texto: String(texto).slice(0, 190), hasta: this.t + ms };
+      e.expresion = "hablando";
+      e.expresionHasta = this.t + ms;
+    }
+  }
+  expresar(id, nombre, ms = 2200) {
+    const e = this.entidades.find((k) => k.id === id);
+    if (e) { e.expresion = nombre; e.expresionHasta = this.t + ms; }
   }
   enlace(de, a, ms = 2800) { this.enlaces.push({ de, a, hasta: this.t + ms }); }
   destello(x, y, color, n = 14) {
@@ -1547,11 +1627,18 @@ export class Base {
 
   actualizar(dt) {
     const d = dt * this.velocidad;
-    const k = Math.min(1, d / 260);
+    const k = Math.min(1, d / 150);
     this.camX += (this.camTX - this.camX) * k;
     this.camY += (this.camTY - this.camY) * k;
     this.zoom += (this.zoomT - this.zoom) * k;
     this.radar = (this.radar + d * 0.0016) % (Math.PI * 2);
+
+    if (this.entrega && this.t > this.entrega.hasta) this.entrega = null;
+    if (this.salaAlarma && this.t > this.salaAlarma.hasta) this.salaAlarma = null;
+    if (this._enfocoHasta && this.t > this._enfocoHasta && !this.entrega) {
+      this._enfocoHasta = 0;
+      this.encajar();
+    }
 
     for (const e of this.entidades) {
       const zt = zEn(e.gx, e.gy);
@@ -1579,7 +1666,7 @@ export class Base {
     this.particulas = this.particulas.filter((p) => this.t - p.t0 < p.vida);
     for (const p of this.particulas) { p.x += p.vx * d * 0.06; p.y += p.vy * d * 0.06; p.vy += 0.00012 * d * 0.06; }
     this.enlaces = this.enlaces.filter((l) => l.hasta > this.t);
-    if (this.lluvia && Math.random() < 0.35) {
+    if (this.lluvia && Math.random() < 0.22) {
       this.chispas.push({ x: 4 + Math.random() * 37, y: 4 + Math.random() * 36, t0: this.t, vida: 500 });
     }
     this.chispas = this.chispas.filter((c) => this.t - c.t0 < c.vida);
@@ -1590,24 +1677,7 @@ export class Base {
     const ctx = this.ctx;
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    const g = ctx.createLinearGradient(0, 0, 0, this.H);
-    g.addColorStop(0, "#060a18");
-    g.addColorStop(0.45, "#081324");
-    g.addColorStop(1, "#03060e");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, this.W, this.H);
-
-    // nebulosa
-    const neb = ctx.createRadialGradient(this.W * 0.22, this.H * 0.18, 10, this.W * 0.22, this.H * 0.18, this.H * 0.9);
-    neb.addColorStop(0, "rgba(50,90,180,.16)");
-    neb.addColorStop(1, "rgba(50,90,180,0)");
-    ctx.fillStyle = neb;
-    ctx.fillRect(0, 0, this.W, this.H);
-    const neb2 = ctx.createRadialGradient(this.W * 0.85, this.H * 0.8, 10, this.W * 0.85, this.H * 0.8, this.H * 0.7);
-    neb2.addColorStop(0, "rgba(20,120,140,.12)");
-    neb2.addColorStop(1, "rgba(20,120,140,0)");
-    ctx.fillStyle = neb2;
-    ctx.fillRect(0, 0, this.W, this.H);
+    if (this._fondo) ctx.drawImage(this._fondo, 0, 0, this.W, this.H);
 
     // estrellas
     for (const s of this.estrellas) {
@@ -1638,6 +1708,72 @@ export class Base {
       ctx.strokeStyle = `rgba(190,230,255,${0.4 * (1 - ed)})`;
       ctx.beginPath(); ctx.ellipse(x, y, 2 + ed * 6, 1 + ed * 3, 0, 0, Math.PI * 2); ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  // ---------- entrega de misión / sala en alerta ----------
+  dibujarAlarma() {
+    const al = this.salaAlarma;
+    if (!al) return;
+    const s = SALAS[al.id];
+    if (!s) return;
+    const ctx = this.ctx;
+    const p = this.proyectar(s.cx, s.cy, s.z + 4);
+    const fase = (this.t - al.inicio) / Math.max(1, al.hasta - al.inicio);
+    const pulso = 0.5 + 0.5 * Math.sin(this.t / 170);
+    const intensidad = (1 - fase) * (0.45 + pulso * 0.4);
+    const g = ctx.createRadialGradient(p.x, p.y, 4, p.x, p.y, 170);
+    g.addColorStop(0, `rgba(255,55,55,${0.36 * intensidad})`);
+    g.addColorStop(1, "rgba(255,40,40,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(p.x - 180, p.y - 180, 360, 360);
+
+    const esquinas = [
+      this.proyectar(s.x, s.y, s.z), this.proyectar(s.x + s.w, s.y, s.z),
+      this.proyectar(s.x + s.w, s.y + s.h, s.z), this.proyectar(s.x, s.y + s.h, s.z),
+    ];
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(esquinas[0].x, esquinas[0].y);
+    for (let i = 1; i < esquinas.length; i++) ctx.lineTo(esquinas[i].x, esquinas[i].y);
+    ctx.closePath();
+    ctx.strokeStyle = `rgba(255,70,70,${0.5 * intensidad + 0.2})`;
+    ctx.lineWidth = Math.max(1.5, 3 / this.zoom);
+    ctx.shadowColor = "#ff3838";
+    ctx.shadowBlur = 14;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  dibujarEntrega() {
+    const en = this.entrega;
+    if (!en) return;
+    const A = this.entidades.find((e) => e.id === en.de), B = this.entidades.find((e) => e.id === en.a);
+    if (!A || !B) return;
+    const ctx = this.ctx;
+    const p1 = this.proyectar(A.gx, A.gy, (A.z || 0) + 18);
+    const p2 = this.proyectar(B.gx, B.gy, (B.z || 0) + 18);
+    const u = Math.max(0, Math.min(1, (this.t - en.inicio) / (en.hasta - en.inicio)));
+    const x = p1.x + (p2.x - p1.x) * u;
+    const y = p1.y + (p2.y - p1.y) * u - Math.sin(u * Math.PI) * 26;
+    const esc = Math.max(0.75, Math.min(1.35, this.zoom));
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(esc, esc);
+    ctx.shadowColor = "#ffd166";
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = "#f4e7c4";
+    ctx.fillRect(-8, -5, 16, 11);
+    ctx.strokeStyle = "#8a6a32";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-8, -5, 16, 11);
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.moveTo(-8, -5); ctx.lineTo(0, 2); ctx.lineTo(8, -5);
+    ctx.stroke();
+    ctx.fillStyle = "#d64545";
+    ctx.beginPath(); ctx.arc(0, 2, 2.2, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
@@ -1675,11 +1811,16 @@ export class Base {
         ctx.stroke();
       }
     }
+    let expr = e.expresionHasta > this.t ? e.expresion : null;
+    if (!expr) expr = e.vida === "durmiendo" ? "dormido" : e.activo ? "serio" : "neutral";
+    // parpadeo escalonado: cada agente tiene su fase, nunca todos a la vez
+    if (expr !== "dormido" && Math.sin(this.t / 1750 + (e.fase || 0)) > 0.9975) expr = "dormido";
+
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(p.x - ancho / 2, p.y - ancho + 4 * esc);
     ctx.scale(esc, esc);
-    pintarAvatar(ctx, e.id, e.frame || 0, e.dir || "down");
+    pintarAvatar(ctx, e.id, e.frame || 0, e.dir || "down", expr);
     ctx.restore();
 
     const estado = e.vida;
@@ -1852,24 +1993,42 @@ export class Base {
     this._etiquetas = [];
     const ord = Object.values(SALAS).sort((a, b) => a.fila - b.fila);
     for (const s of ord) {
-      const p = this.proyectar(s.cx, s.cy, s.z + (s.tipo === "cubierta" ? 6 : MURO + 8));
-      const fs = Math.round(12 / Math.max(0.35, this.zoom));
+      // la etiqueta va sobre el piso, pegada al borde cercano de la sala:
+      // así se lee como el rótulo pintado del mapa de referencia
+      const abierta = s.tipo === "cubierta";
+      const py = s.y + s.h * (abierta ? 0.62 : 0.74);
+      const p = this.proyectar(s.cx, py, s.z + 1.5);
+      const fs = Math.round(11 / Math.max(0.35, this.zoom));
       ctx.font = `bold ${fs}px Consolas, monospace`;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      const w = ctx.measureText(s.corto).width, h = fs + 9;
-      const bx = p.x - w / 2 - 7, by = p.y - h / 2;
-      if (this._etiquetas.some((r) => bx < r.x + r.w && bx + w + 14 > r.x && by < r.y + r.h && by + h > r.y)) continue;
+      const txt = String(s.corto || "").toUpperCase();
+      const w = ctx.measureText(txt).width;
+      const ancho = w + fs * 1.5;
+      const h = fs + 6;
+      const bx = p.x - ancho / 2, by = p.y - h / 2;
+      if (this._etiquetas.some((r) => bx < r.x + r.w && bx + ancho > r.x && by < r.y + r.h && by + h > r.y)) continue;
+
+      // halo oscuro: el rótulo cae sobre pisos de color y necesita contraste
       ctx.save();
-      ctx.shadowColor = rgba(s.acento, 0.45); ctx.shadowBlur = 10;
-      ctx.fillStyle = "rgba(4,11,18,.96)";
-      ctx.fillRect(bx, by, w + 14, h);
+      ctx.shadowColor = "rgba(0,0,0,.95)";
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = "rgba(0,0,0,.55)";
+      ctx.fillRect(bx, by, ancho, h);
       ctx.restore();
-      ctx.strokeStyle = rgba(s.acento, 0.95); ctx.lineWidth = 1.4;
-      ctx.strokeRect(bx, by, w + 14, h);
-      ctx.fillStyle = s.acento; ctx.fillRect(bx, by, 3, h);
-      ctx.fillStyle = claro(s.acento, 0.62);
-      ctx.fillText(s.corto, p.x + 1.5, p.y + 0.5);
-      this._etiquetas.push({ x: bx, y: by, w: w + 12, h });
+
+      // viñeta de neón a la izquierda, como el punto del mapa
+      ctx.save();
+      ctx.shadowColor = rgba(s.acento, 0.9);
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = s.acento;
+      ctx.beginPath();
+      ctx.arc(bx + fs * 0.5, p.y, Math.max(1.6, fs * 0.17), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = claro(s.acento, 0.72);
+      ctx.fillText(txt, p.x + fs * 0.34, p.y + 0.5);
+      this._etiquetas.push({ x: bx, y: by, w: ancho, h });
     }
   }
 
@@ -1903,12 +2062,14 @@ export class Base {
     ctx.setTransform(this.dpr * this.zoom, 0, 0, this.dpr * this.zoom, this.dpr * this.camX, this.dpr * this.camY);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.estatico, 0, 0, W_MUNDO, H_MUNDO);
+    this.dibujarAlarma();
     ctx.imageSmoothingEnabled = false;
     this.dibujarEfectos();
     this.dibujarEtiquetas();
     const ents = [...this.entidades].sort((a, b) => a.gx + a.gy - (b.gx + b.gy));
     for (const e of ents) this.dibujarEntidad(e);
     this.dibujarEnlaces();
+    this.dibujarEntrega();
     for (const e of ents) this.dibujarBurbuja(e);
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1925,10 +2086,7 @@ export class Base {
       }
     }
     if (this.lluvia) this.dibujarLluvia();
-    const vg = ctx.createRadialGradient(this.W / 2, this.H / 2, this.H * 0.36, this.W / 2, this.H / 2, this.H * 1.05);
-    vg.addColorStop(0, "rgba(0,0,0,0)");
-    vg.addColorStop(1, "rgba(0,0,0,.24)");
-    ctx.fillStyle = vg; ctx.fillRect(0, 0, this.W, this.H);
+    if (this._vineta) ctx.drawImage(this._vineta, 0, 0, this.W, this.H);
     this.dibujarHUD();
   }
 

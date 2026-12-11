@@ -38,36 +38,40 @@
     </div>
 
     <div class="hbtns">
-      <select id="navSala" class="navsel" data-tip="Ir a una sala del buque">
+      <button id="bCentrar" class="ibtn icon" data-tip="Ver todo el buque">⌖</button>
+      <button id="bZoomOut" class="ibtn icon" data-tip="Alejar cámara">−</button>
+      <button id="bZoomIn" class="ibtn icon" data-tip="Acercar cámara">+</button>
+      <select id="navSala" class="off" aria-hidden="true">
         <option value="">⌖ IR A SALA</option>
-        <option value="puente">Puente de mando</option><option value="torre">Torre</option>
-        <option value="cubierta">Cubierta de vuelo</option><option value="radio">Comunicaciones</option>
-        <option value="boveda">Bóveda de datos</option><option value="reunion">Reuniones</option>
-        <option value="comedor">Cocina</option><option value="dormitorio">Dormitorios</option>
-        <option value="almacen">Munición</option><option value="maquinas">Máquinas</option>
-        <option value="angar">Hangar</option>
       </select>
-      <button id="bCentrar" class="ibtn icon" data-tip="Centrar mapa">⌖</button>
-      <button id="bZoomOut" class="ibtn icon" data-tip="Alejar">−</button>
-      <button id="bZoomIn" class="ibtn icon" data-tip="Acercar">+</button>
       <div class="menu-wrap">
-        <button id="menuBtn" class="ibtn icon menu-btn" data-tip="Más opciones">⚙</button>
+        <button id="menuBtn" class="menu-btn" aria-label="Abrir menú"><span>☰</span> MENÚ</button>
         <div class="menu-pop" id="menuPop">
-          <button data-menu="noche"><span>◐</span> Día / noche</button>
-          <button data-menu="sonido"><span>♪</span> Sonido</button>
-          <button data-menu="equipo"><span>◉</span> Canal del equipo</button>
-          <button data-menu="contratar"><span>＋</span> Contratar agente</button>
-          <button data-menu="tareas"><span>◷</span> Tareas programadas</button>
-          <button data-menu="historial"><span>▤</span> Historial</button>
-          <button data-menu="guia"><span>?</span> Guía rápida</button>
-          <button data-menu="miPerfil"><span>⚑</span> Mi perfil y cuartel</button>
-          <button class="menu-sep" data-menu="tutorial"><span>?</span> Ver tutorial</button>
-          <button data-menu="cambiarPerfil"><span>⇄</span> Cambiar de perfil</button>
-          <button data-menu="conexion"><span>⌘</span> Abrir en el móvil</button>
-          <button data-menu="proveedores"><span>⚡</span> API de IA</button>
-          <button data-menu="ajustes"><span>⚙</span> Ajustes</button>
+          <div class="mg-title">NAVEGACIÓN Y SALAS</div>
+          <button data-menu="equipo"><span>◉</span><b>Canal del equipo</b><small>Habla con toda la tripulación</small></button>
+          <button data-menu="historial"><span>▤</span><b>Historial de misiones</b><small>Revisa informes anteriores</small></button>
+          <button data-menu="tareas"><span>◷</span><b>Tareas programadas</b><small>Repite misiones automáticamente</small></button>
+          <div class="mg-title">TU CUARTEL</div>
+          <button data-menu="escuadron"><span>◈</span><b>Mi grupo de agentes</b><small>Elige plantillas o crea los tuyos</small></button>
+          <button data-menu="miPerfil"><span>⚑</span><b>Mi perfil y avatar</b><small>Cambia nombre, avatar y cuartel</small></button>
+          <button data-menu="contratar"><span>＋</span><b>Contratar agente</b><small>Añade un especialista nuevo</small></button>
+          <div class="mg-title">PREFERENCIAS</div>
+          <button data-menu="noche"><span>◐</span><b>Día / noche</b><small>Cambia la luz de la base</small></button>
+          <button data-menu="sonido"><span>♪</span><b>Sonido</b><small>Activa o silencia los efectos</small></button>
+          <button data-menu="guia"><span>?</span><b>Guía rápida</b><small>Qué hace cada parte de la base</small></button>
+          <button data-menu="tutorial"><span>▶</span><b>Ver tutorial</b><small>Vuelve a recorrer el alta</small></button>
+          <button data-menu="ajustes"><span>⚙</span><b>Ajustes</b><small>Velocidad, gráficos y permisos</small></button>
+          <div class="mg-title">CUENTA Y CONEXIÓN</div>
+          <button data-menu="conexion"><span>⌘</span><b>Abrir en el móvil</b><small>Enlace para tu teléfono</small></button>
+          <button data-menu="proveedores"><span>⚡</span><b>API de IA</b><small>Conecta tus claves y modelos</small></button>
+          <button data-menu="cambiarPerfil"><span>⇄</span><b>Cambiar de perfil</b><small>Cierra sesión y entra con otro</small></button>
         </div>
       </div>
+    </div>
+
+    <div class="salas-bar" aria-label="Ir a una sala">
+      <span class="sb-label">⌖ IR A SALA</span>
+      <div class="salas-chips" id="navSalas"></div>
     </div>
   </header>
 
@@ -157,13 +161,29 @@
     <!-- BARRA DE TAREA · estilo chat -->
     <form class="chatbar" id="chatbar" autocomplete="off">
       <div class="cb-adj" id="cbAdj"></div>
-      <div class="cb-row">
-        <button type="button" class="cb-ico" id="cbAdjuntar" title="Adjuntar archivos">＋</button>
-        <textarea id="cbTexto" rows="1" placeholder="Escríbele una tarea a la flota…"></textarea>
-        <button type="button" class="cb-ico" id="cbAvanzado" title="Opciones avanzadas">⋯</button>
-        <button type="submit" class="cb-enviar" id="cbEnviar" title="Enviar tarea">➤</button>
+      <div class="cb-plantillas" id="cbPlantillas" hidden>
+        <div class="cbp-title">PLANTILLAS RÁPIDAS · se insertan en el mensaje</div>
+        <button type="button" data-plantilla="resumen">📄 Resumen ejecutivo · 3 conclusiones y próximos pasos</button>
+        <button type="button" data-plantilla="investigar">🔎 Investigar un tema · fuentes, hallazgos y dudas</button>
+        <button type="button" data-plantilla="plan">🗺 Plan de acción · objetivos, responsables y plazos</button>
+        <button type="button" data-plantilla="revisar">✅ Revisar y corregir · errores, riesgos y mejoras</button>
       </div>
-      <div class="cb-hint" id="cbHint">El Almirante reparte el trabajo entre la tripulación.</div>
+      <div class="cb-row">
+        <button type="button" class="cb-ico" id="cbAdjuntar" title="Adjuntar archivos a la misión" aria-label="Adjuntar archivos">＋</button>
+        <button type="button" class="cb-ico" id="cbPlantilla" title="Insertar plantilla de misión" aria-label="Plantillas">▤</button>
+        <textarea id="cbTexto" rows="1" placeholder="Escribe una misión para la flota… (Enter la envía, Mayús+Enter salta línea)"></textarea>
+        <button type="button" class="cb-ico" id="cbPrioridad" data-prio="normal" title="Prioridad: normal · pulsa para cambiar" aria-label="Prioridad">⚑</button>
+        <button type="button" class="cb-ico" id="cbProgramar" title="Programar esta misión" aria-label="Programar misión">◷</button>
+        <button type="button" class="cb-ico" id="cbAvanzado" title="Abrir formulario completo de misión" aria-label="Opciones avanzadas">⋯</button>
+        <button type="button" class="cb-ico cb-voz" id="cbVoz" title="Dictar la tarea por voz" aria-label="Enviar tarea por voz">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 0 0 3.5-3.5V6a3.5 3.5 0 0 0-7 0v6a3.5 3.5 0 0 0 3.5 3.5Z"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/></svg>
+        </button>
+        <button type="submit" class="cb-enviar" id="cbEnviar" title="Enviar misión a la flota" aria-label="Enviar misión">➤</button>
+      </div>
+      <div class="cb-hint">
+        <button type="button" class="cb-pc" id="cbPc" title="Permiso de acceso al PC · pulsa para cambiarlo">PC: OFF</button>
+        <span id="cbHint">El Almirante reparte el trabajo entre la tripulación.</span>
+      </div>
     </form>
 
     <div class="banner" id="banner">
@@ -208,7 +228,7 @@
       <textarea id="misionTexto" rows="4" placeholder="Ej: Prepara un resumen ejecutivo con tres conclusiones y próximos pasos."></textarea>
       <div class="ejemplos" id="ejemplos"></div>
       <div class="bloque-adj">
-        <label class="adj-label">ARCHIVOS O FOTOS DE EVIDENCIA
+        <label class="adj-label">ARCHIVOS, FOTOS O DOCUMENTOS DE EVIDENCIA
           <input type="file" id="misionArchivos" multiple accept="image/*,.pdf,.txt,.md,.csv,.log,.json">
         </label>
         <div class="adj-lista" id="misionAdjLista"></div>
@@ -236,7 +256,6 @@
       <div class="aj-grid">
         <label class="aj-item"><span>SONIDO</span><select id="ajSonido"><option value="true">ACTIVADO</option><option value="false">DESACTIVADO</option></select></label>
         <label class="aj-item"><span>MODO NOCHE</span><select id="ajNoche"><option value="false">DÍA</option><option value="true">NOCHE</option></select></label>
-        <label class="aj-item"><span>LLUVIA</span><select id="ajLluvia"><option value="false">DESPEJADO</option><option value="true">LLOVIZNA</option></select></label>
         <label class="aj-item"><span>VIDA AUTÓNOMA</span><select id="ajVida"><option value="true">ACTIVADA</option><option value="false">DESACTIVADA</option></select></label>
         <label class="aj-item"><span>VELOCIDAD</span><select id="ajVelocidad"><option value="0.5">LENTA</option><option value="1">NORMAL</option><option value="1.5">RÁPIDA</option><option value="2">MUY RÁPIDA</option></select></label>
         <label class="aj-item"><span>PERMISOS DEL HACKER</span><select id="ajPermisos"><option value="off">DESACTIVADOS</option><option value="lectura">SOLO LECTURA</option><option value="operativo">DIAGNÓSTICO REAL</option></select></label>
@@ -429,14 +448,14 @@
     <div class="modal-head"><span>? GUÍA RÁPIDA</span><button class="xbtn" data-cerrar="modalGuia">×</button></div>
     <div class="modal-body guia">
       <div class="guia-item"><b>⌖ MAPA</b><span>Arrastra para mover. Rueda o +/− para acercar. Doble clic centra. Usa “IR A SALA” para saltar a un compartimento.</span></div>
-      <div class="guia-item"><b>▶ NUEVA MISIÓN</b><span>El Almirante recibe el encargo, convoca al estado mayor, reparte tareas y entrega un informe claro. Puedes adjuntar fotos/archivos y dividir en subtareas.</span></div>
+      <div class="guia-item"><b>▶ BARRA DE TAREA</b><span>Escribe abajo, como en un chat de IA. Enter envía. El ＋ adjunta fotos y documentos: la flota los mira de verdad. El micrófono dicta la tarea y la envía sola.</span></div>
       <div class="guia-item"><b>➤ TAREA DIRECTA</b><span>Habla con un agente desde su ficha. No dispara una misión general. Úsalo para una orden puntual.</span></div>
       <div class="guia-item"><b>◉ EQUIPO</b><span>Canal general. El Almirante responde por todos sin iniciar una misión.</span></div>
       <div class="guia-item"><b>▤ HISTORIAL</b><span>Revisa informes y pulsa “CONTINUAR MISIÓN” para generar la siguiente con coherencia.</span></div>
       <div class="guia-item"><b>◷ TAREAS PROGRAMADAS</b><span>Repite misiones u órdenes directas por minutos, horas, día, semana, cron o una sola vez. Funcionan con la app cerrada y se registran en el historial de la tarea.</span></div>
       <div class="guia-item"><b>⌨ PERMISO DE CÓDIGO</b><span>En Ajustes puedes autorizar a los agentes a crear y editar archivos. Empieza con "ESPACIO DE TRABAJO". Cada escritura hace backup y queda en auditoría.</span></div>
       <div class="guia-item"><b>＋ AGENTE</b><span>Contrata especialistas nuevos cuando la tarea lo pide.</span></div>
-      <div class="guia-item"><b>☂ / ◐ / ⚙</b><span>Lluvia, día/noche y ajustes. La tripulación sigue viviendo mientras no hay misión activa.</span></div>
+      <div class="guia-item"><b>☂ / ◐ / ⚙</b><span>Día/noche y ajustes. La tripulación sigue viviendo mientras no hay misión activa.</span></div>
     </div>
     <div class="modal-foot"><button class="ibtn gold" data-cerrar="modalGuia">ENTENDIDO</button></div>
   </div>

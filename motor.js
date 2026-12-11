@@ -6,6 +6,7 @@ const path = require("path");
 const AJUSTES = require("./ajustes.js");
 const SISTEMA = require("./sistema.js");
 const IMAGEN = require("./imagen.js");
+const MULTIMEDIA = require("./multimedia.js");
 const HERRAMIENTAS_PC = require("./herramientas-pc.js");
 
 // cerca de código para los bloques de gráfico
@@ -425,7 +426,44 @@ function rutaPreparado(token) {
   return path.join(DIR_PREP, path.basename(String(token || "")));
 }
 
-function prepararMision(datos = {}) {
+/**
+ * Analiza de verdad cada adjunto: las fotos se miran con un modelo de visión.
+ * El resultado queda en el manifiesto para que los agentes trabajen con el
+ * contenido, no con el nombre del archivo.
+ */
+async function analizarAdjuntos(manifiesto, encargo = "") {
+  const dir = rutaPreparado(manifiesto.token);
+  const pendientes = [];
+  let imagenes = 0;
+
+  for (const item of manifiesto.archivos) {
+    const ruta = path.join(dir, item.archivo);
+    let buf;
+    try { buf = fs.readFileSync(ruta); } catch { continue; }
+
+    if (MULTIMEDIA.esImagen(item.tipo, item.nombre)) {
+      if (imagenes >= 4) { item.analisis = { ok: false, motivo: "límite de 4 imágenes por misión" }; continue; }
+      imagenes++;
+      pendientes.push(
+        MULTIMEDIA.describirImagen(buf, item.tipo, item.nombre, encargo).then((r) => {
+          item.analisis = r;
+          item.visto = r.ok;
+        })
+      );
+    }
+  }
+
+  if (pendientes.length) await Promise.all(pendientes);
+
+  fs.writeFileSync(
+    path.join(dir, "manifiesto.json"),
+    JSON.stringify(manifiesto, null, 2),
+    "utf8"
+  );
+  return manifiesto;
+}
+
+async function prepararMision(datos = {}) {
   const token = "P-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
   const dir = rutaPreparado(token);
   fs.mkdirSync(dir, { recursive: true });
@@ -441,7 +479,7 @@ function prepararMision(datos = {}) {
     if (!m) continue;
     const buf = Buffer.from(m[2], "base64");
     total += buf.length;
-    if (total > 12 * 1024 * 1024) break;
+    if (total > 30 * 1024 * 1024) break;
     const destino = path.join(dir, seguro);
     fs.writeFileSync(destino, buf);
     archivos.push({
@@ -469,6 +507,11 @@ function prepararMision(datos = {}) {
     creada: new Date().toISOString(),
   };
   fs.writeFileSync(path.join(dir, "manifiesto.json"), JSON.stringify(manifiesto, null, 2), "utf8");
+
+  // ver las fotos antes de que la misión arranque
+  if (manifiesto.archivos.length) {
+    await analizarAdjuntos(manifiesto, manifiesto.mision);
+  }
   return manifiesto;
 }
 
@@ -810,6 +853,11 @@ function tAdjunto(nombreArchivo, token) {
   let cuerpo;
   if (esImagen) {
     cuerpo = "\n" + IMAGEN.analizarImagen(buf, item.nombre, item.tipo);
+    if (item.analisis && item.analisis.ok) {
+      cuerpo += "\n\nLO QUE SE VE (análisis visual real de la imagen):\n" + item.analisis.texto;
+    } else if (item.analisis) {
+      cuerpo += `\n\nNO SE PUDO MIRAR LA IMAGEN: ${item.analisis.motivo}`;
+    }
   } else if (esTexto) {
     cuerpo = "\n" + buf.toString("utf8").slice(0, 12000);
   } else {
@@ -817,6 +865,21 @@ function tAdjunto(nombreArchivo, token) {
   }
   const foto = esImagen ? `\nSi necesitas referenciarla en el informe, cita: [FOTO: ${item.url}]` : "";
   return `ADJUNTO: ${item.nombre} (${item.tipo}, ${(buf.length / 1024).toFixed(1)} KB)\nURL: ${item.url}${cuerpo}${foto}`;
+}
+
+function bloqueAdjuntos(archivos) {
+  if (!archivos || !archivos.length) return "";
+  const partes = ["ADJUNTOS DEL USUARIO (la flota ya los miró):"];
+  for (const f of archivos) {
+    let linea = `- ${f.nombre} (${f.tipo}, ${((f.tamano || 0) / 1024).toFixed(1)} KB)`;
+    if (f.analisis && f.analisis.ok) {
+      linea += `\n  LO QUE SE VE: ${String(f.analisis.texto).replace(/\s+/g, " ").slice(0, 1100)}`;
+    } else if (f.analisis) {
+      linea += `\n  NO SE PUDO MIRAR: ${f.analisis.motivo}`;
+    }
+    partes.push(linea);
+  }
+  return partes.join("\n");
 }
 
 function ejecutarHerramienta(nombre, args, agenteId = "", ctx = {}) {
@@ -887,7 +950,9 @@ Puedes pedirlos con:
 {"herramienta":"adjunto","archivo":"nombre.ext"}
 Si no sabes el nombre, pide {"herramienta":"adjunto"} y se te entregará el primero con su contenido.
 Los archivos son evidencia del usuario. Úsalos antes que suposiciones. Las imágenes se citan como [FOTO: /adjuntos/...].
-Las imágenes se analizan TÉCNICAMENTE: formato, dimensiones, SHA256 y metadatos EXIF/XMP (autor, copyright, software, fecha, cámara, GPS). Ese análisis llega como resultado de la herramienta. Úsalo para hablar de procedencia y autoría. Si no hay metadatos, dilo: procedencia indeterminada. NUNCA digas "no puedo ver la imagen" sin antes pedir la herramienta adjunto.`;
+Las FOTOS ya fueron miradas por un modelo de visión: el contenido visual real llega en el encargo y también con la herramienta adjunto. Descríbelo con lo que hay, no con lo que supones.
+El análisis técnico (formato, dimensiones, SHA256, EXIF/XMP) sirve para procedencia y autoría; el visual, para el contenido. No confundas uno con otro.
+NUNCA digas "no puedo ver la imagen": si falta el contenido, pide la herramienta adjunto.`;
 
 // herramientas extra del HACKER: sistema real y capturas
 const PROMPT_SISTEMA = `
@@ -1299,7 +1364,7 @@ async function ejecutarMision(mision, emitir = () => {}, contextoPrevio = null, 
     plan = await ejecutarAgente(
       "almirante",
       `${textoPrevio ? textoPrevio + "\n\n" : ""}MISIÓN RECIBIDA: ${mision}
-${subtareas.length ? "\nSUBTAREAS QUE DEBEN QUEDAR CUBIERTAS:\n" + subtareas.map((s) => `${s.n}. ${s.titulo}${s.agente ? ` (agente sugerido: ${s.agente})` : ""}`).join("\n") + "\n" : ""}${archivos.length ? "\nARCHIVOS ADJUNTOS: " + archivos.map((f) => f.nombre).join(", ") + ". Pídelos con la herramienta adjunto antes de planificar.\n" : ""}
+${subtareas.length ? "\nSUBTAREAS QUE DEBEN QUEDAR CUBIERTAS:\n" + subtareas.map((s) => `${s.n}. ${s.titulo}${s.agente ? ` (agente sugerido: ${s.agente})` : ""}`).join("\n") + "\n" : ""}${archivos.length ? "\n" + bloqueAdjuntos(archivos) + "\nUsa ese contenido real. Si algo no se pudo ver u oír, dilo con el motivo; nunca inventes lo que contiene.\n" : ""}
 Analiza y responde EXACTAMENTE con este formato, sin nada más:
 
 OBJETIVO: <una sola línea>
@@ -1458,7 +1523,7 @@ ${textoPrevio ? "\n" + textoPrevio : ""}
 
 ENTREGAS DEL EQUIPO:
 ${equipo.map((x) => `[${nombreDe(x.id)}]\n${x.texto}`).join("\n\n")}
-${subtareas.length ? "\nSUBTAREAS: " + subtareas.map((s) => `${s.n}. ${s.titulo}`).join(" | ") + "\n" : ""}${archivos.length ? "\nADJUNTOS DEL USUARIO: " + archivos.map((f) => f.nombre).join(", ") + "\n" : ""}
+${subtareas.length ? "\nSUBTAREAS: " + subtareas.map((s) => `${s.n}. ${s.titulo}`).join(" | ") + "\n" : ""}${archivos.length ? "\n" + bloqueAdjuntos(archivos) + "\n" : ""}
 Escribe EXACTAMENTE con estos títulos, en este orden, sin agregar nada más:
 
 QUÉ SE HIZO
@@ -1557,6 +1622,7 @@ module.exports = {
   ejecutarAgente,
   ejecutarMision,
   prepararMision,
+  analizarAdjuntos,
   leerPreparado,
   contratarAgente,
   sugerirContinuacion,
