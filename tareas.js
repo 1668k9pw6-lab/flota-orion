@@ -5,7 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const DIR = path.join(__dirname, "datos");
+const { DATOS: DIR } = require("./rutas.js");
 if (!fs.existsSync(DIR)) fs.mkdirSync(DIR, { recursive: true });
 const ARCHIVO = path.join(DIR, "tareas.json");
 

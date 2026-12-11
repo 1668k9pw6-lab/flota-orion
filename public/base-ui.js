@@ -3,7 +3,8 @@ import { Base, SALAS, PUESTOS, ASIENTOS, PUNTOS, DESCRIPCION } from "./base.js";
 import { linea as voz, charla as vozCharla, suelta as vozSuelta } from "./voz.js";
 import { canvasAvatar, canvasRetrato, AVATARES, registrarAvatar, fijarAvatar } from "./avatares.js";
 import { sonar, activarAudio, audioOn, audioActivo } from "./audio.js";
-import { prepararPerfil, perfil, aplicarPerfilTema, abrirPersonalizacion, cerrarSesion } from "./perfil.js";
+import { prepararPerfil, perfil, aplicarPerfilTema, abrirPersonalizacion, cerrarSesion, crearPerfilAsistente } from "./perfil.js";
+import { mostrarAcceso } from "./acceso.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -12,8 +13,15 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const QS = new URLSearchParams(location.search);
 const TOKEN_URL = QS.get("token") || "";
 const SHARE_URL = QS.get("sharecode") || "";
+// El servidor inyecta el token de la sesión en la página (window.AURORA_SERVIDOR).
+// Es la fuente principal: así no se depende de lo que haya en localStorage y la
+// app nunca se queda pidiendo credenciales en bucle.
+const META = window.AURORA_SERVIDOR || {};
 if (TOKEN_URL) localStorage.setItem("aurora_token", TOKEN_URL);
-let TOKEN = localStorage.getItem("aurora_token") || "";
+if (META.token) localStorage.setItem("aurora_token", META.token);
+let TOKEN = META.token || TOKEN_URL || localStorage.getItem("aurora_token") || "";
+// Si el escritorio lo indica, se avisa en pantalla de que no hay contraseña
+if (META.escritorio) document.documentElement.dataset.escritorio = "1";
 
 const COLORES = {
   almirante: "#e8b923",
@@ -140,9 +148,19 @@ function boot() {
       setTimeout(async () => {
         $("#boot").style.display = "none";
         $("#app").classList.remove("off");
-        // acceso / bienvenida antes de montar el cuartel
-        try { await prepararPerfil({ onCrearAgentes: crearAgentesDelPerfil }); } catch (e) { console.warn(e); }
-        await iniciar();
+        // acceso: nube (Google, correo, teléfono, usuario), local o invitado
+        try {
+          let pf = await mostrarAcceso();
+          if (!pf) {
+            // se pidió crear un cuartel desde cero: asistente y espera
+            pf = await crearPerfilAsistente();
+            if (!pf) pf = perfil() || null;
+          }
+          await iniciar();
+        } catch (e) {
+          console.error("Fallo al entrar:", e);
+          $("#sbText").textContent = "No pude abrir el cuartel: " + (e.message || e);
+        }
       }, 320);
       return;
     }
@@ -2601,7 +2619,27 @@ async function revisarProveedores() {
       $("#menuBtn").classList.remove("on");
     }
   });
-  window.addEventListener("perfil-guardado", () => setTimeout(() => location.reload(), 350));
+  window.addEventListener("perfil-guardado", () => {
+    // solo se recarga cuando el perfil cambia de verdad (otra cuenta o un
+    // cuartel recién creado); editar el perfil actual no debe reiniciar la app
+    const pf = perfil();
+    if (!pf) return;
+    const clave = "aurora_ultimo_perfil_render";
+    let previo = "";
+    try { previo = sessionStorage.getItem(clave) || ""; } catch {}
+    try { sessionStorage.setItem(clave, pf.id); } catch {}
+    if (previo && previo !== pf.id) setTimeout(() => location.reload(), 350);
+  });
+  // cambio de cuenta desde "Cambiar de perfil": se reaplica sin recargar
+  window.addEventListener("perfil-cambiado", () => {
+    const pf = perfil();
+    if (!pf) return;
+    try { sessionStorage.setItem("aurora_ultimo_perfil_render", pf.id); } catch {}
+    aplicarPerfilTema();
+    aplicarPerfilAFlota();
+    renderRoster();
+    toast(`Bienvenido, ${pf.nombre}`);
+  });
 
   const accionesMenu = {
     miPerfil: () => abrirPersonalizacion(3),

@@ -11,7 +11,7 @@ const HERRAMIENTAS_PC = require("./herramientas-pc.js");
 // cerca de código para los bloques de gráfico
 const FENCE = String.fromCharCode(96).repeat(3);
 
-const DIR_DATA = path.join(__dirname, "datos");
+const { DATOS: DIR_DATA } = require("./rutas.js");
 if (!fs.existsSync(DIR_DATA)) fs.mkdirSync(DIR_DATA, { recursive: true });
 
 // ---------------- modelos ----------------
@@ -694,7 +694,7 @@ function estimarCosto(modelo, tokens) {
 // Los agentes pueden leer archivos reales para no inventar datos.
 
 const RUTAS_PERMITIDAS = [
-  path.join(__dirname, "datos"),
+  require("./rutas.js").DATOS,
 ];
 
 const EXT_TEXTO = new Set([

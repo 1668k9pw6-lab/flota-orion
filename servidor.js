@@ -31,9 +31,11 @@ const DB = require("./db.js");
 const AJUSTES = require("./ajustes.js");
 const PROVEEDORES = require("./proveedores.js");
 const TAREAS = require("./tareas.js");
+const { DATOS, asegurar } = require("./rutas.js");
 
 const ROOT = path.join(__dirname, "public");
 const PORT = process.env.PORT || 4719;
+asegurar(DATOS);
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -56,14 +58,27 @@ const MIME = {
 
 // ---------------- token de acceso ----------------
 // Si se define FLOTA_TOKEN, todas las rutas /api lo exigen.
+// Excepción: en el escritorio (AURORA_ESCRITORIO=1) solo escucha en 127.0.0.1 y
+// el proceso principal limpia FLOTA_TOKEN, así que la app entra sin token y sin
+// quedarse en un bucle de 401. En navegador/red el token sigue siendo obligatorio.
+const ES_ESCRITORIO = String(process.env.AURORA_ESCRITORIO || "") === "1";
 const TOKEN = process.env.FLOTA_TOKEN || null;
+// Origen que el servidor le enseña a la propia página para poder llamar a /api.
+// Se rellena en cada petición de documento (ver más abajo) porque el puerto es dinámico.
+let TOKEN_PAGINA = TOKEN;
 
 function autorizado(url) {
   if (!TOKEN) return true;
   // El enlace público de WorkBuddy llega con ?sharecode=... y ya está protegido por la plataforma.
   if (url.searchParams.has("sharecode")) return true;
   const t = url.searchParams.get("token");
-  return t === TOKEN;
+  if (t === TOKEN) return true;
+  // Escritorio en localhost: mismo equipo, sin salir a la red.
+  if (ES_ESCRITORIO) {
+    const host = String(url.hostname || "");
+    if (host === "127.0.0.1" || host === "localhost") return true;
+  }
+  return false;
 }
 
 function json(res, code, obj) {
@@ -318,7 +333,7 @@ const server = http.createServer(async (req, res) => {
 
       // auditoría del hacker
       if (ruta === "/api/auditoria" && req.method === "GET") {
-        const f = path.join(__dirname, "datos", "auditoria.log");
+        const f = path.join(DATOS, "auditoria.log");
         const txt = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
         return json(res, 200, { ok: true, lineas: txt.trim().split(/\r?\n/).filter(Boolean).slice(-120) });
       }
@@ -451,7 +466,7 @@ const server = http.createServer(async (req, res) => {
     const partes = ruta.split("/").filter(Boolean);
     const token = path.basename(partes[1] || "");
     const nombre = path.basename(partes.slice(2).join("/"));
-    const filePath = path.join(__dirname, "datos", "preparados", token, nombre);
+    const filePath = path.join(DATOS, "preparados", token, nombre);
     if (!fs.existsSync(filePath)) {
       res.writeHead(404);
       return res.end("404");
@@ -464,7 +479,7 @@ const server = http.createServer(async (req, res) => {
   // ---------- capturas del sistema ----------
   if (ruta.startsWith("/capturas/")) {
     const nombre = path.basename(ruta);
-    const filePath = path.join(__dirname, "datos", "capturas", nombre);
+    const filePath = path.join(DATOS, "capturas", nombre);
     if (!fs.existsSync(filePath)) {
       res.writeHead(404);
       return res.end("404");
@@ -481,6 +496,34 @@ const server = http.createServer(async (req, res) => {
   if (!filePath.startsWith(ROOT)) {
     res.writeHead(403);
     return res.end("Forbidden");
+  }
+
+  // La página recibe el token de esta sesión y, si es el escritorio, un indicador
+  // para no volver a pedir credenciales. Así nunca se queda en bucle de 401.
+  const esDocumento = path.extname(filePath).toLowerCase() === ".html";
+  if (esDocumento) {
+    fs.readFile(filePath, (err, data) => {
+      if (err) {
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+        return res.end("404 — no encontrado");
+      }
+      const meta = JSON.stringify({
+        token: TOKEN_PAGINA,
+        escritorio: ES_ESCRITORIO,
+        nube: {
+          apiKey: process.env.FIREBASE_API_KEY || "",
+          authDomain: process.env.FIREBASE_AUTH_DOMAIN || "",
+          projectId: process.env.FIREBASE_PROJECT_ID || "",
+          storageBucket: process.env.FIREBASE_STORAGE_BUCKET || "",
+          messagingSenderId: process.env.FIREBASE_SENDER_ID || "",
+          appId: process.env.FIREBASE_APP_ID || "",
+        },
+      });
+      const html = String(data).replace("</head>", `<script>window.AURORA_SERVIDOR=${meta.replace(/</g, "\\u003c")};</script>\n</head>`);
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(html);
+    });
+    return;
   }
 
   fs.readFile(filePath, (err, data) => {

@@ -128,6 +128,7 @@ function escribirPerfiles(lista) {
 let activo = null;
 let onCrearAgentes = null;
 let resolverAcceso = null;
+let resolverWizard = null;
 let borrador = null;
 let paso = 0;
 let modo = "nuevo";
@@ -574,6 +575,10 @@ function abrirPin(p) {
     const inp = document.createElement("input");
     inp.maxLength = 1; inp.inputMode = "numeric";
     inp.oninput = () => { if (inp.value) inp.nextElementSibling?.focus(); };
+    inp.onkeydown = (e) => {
+      if (e.key === "Enter") { e.preventDefault(); root.querySelector("#pfPinOk").click(); }
+      if (e.key === "Backspace" && !inp.value) inp.previousElementSibling?.focus();
+    };
     caja.appendChild(inp);
   }
   caja.firstChild.focus();
@@ -585,8 +590,10 @@ function entrar(p) {
   plantilla().hidden = true;
   aplicarPerfilTema();
   sonar("seleccion");
+  // sin recargar la página: la app ya está montada y solo cambia el perfil
   window.dispatchEvent(new CustomEvent("perfil-guardado", { detail: p }));
-  if (resolverAcceso) { const r = resolverAcceso; resolverAcceso = null; r(p); }
+  // el acceso se resuelve por el evento "perfil-guardado": aquí solo se cierra
+  resolverAcceso = null;
 }
 
 // ---------- asistente ----------
@@ -701,9 +708,11 @@ function cerrarWizard() {
     root.querySelector("#pfLogin").hidden = false;
     root.querySelector("#pfWizard").hidden = true;
     renderLogin();
+    if (resolverWizard) { const r = resolverWizard; resolverWizard = null; r(null); }
   } else {
     root.hidden = true;
-    if (resolverAcceso) { const r = resolverAcceso; resolverAcceso = null; r(activo); }
+    resolverAcceso = null;
+    if (resolverWizard) { const r = resolverWizard; resolverWizard = null; r(activo); }
   }
 }
 
@@ -729,7 +738,8 @@ async function finalizar() {
   plantilla().hidden = true;
   sonar("seleccion");
   window.dispatchEvent(new CustomEvent("perfil-guardado", { detail: activo }));
-  if (resolverAcceso) { const r = resolverAcceso; resolverAcceso = null; r(activo); }
+  resolverAcceso = null;
+  if (resolverWizard) { const r = resolverWizard; resolverWizard = null; r(activo); }
 }
 
 function cablear() {
@@ -840,10 +850,11 @@ function cablear() {
 }
 
 /**
- * Muestra acceso (si no hay sesión) y devuelve el perfil activo.
- * onCrearAgentes(Lista) permite dar de alta agentes personalizados en el motor.
+ * Punto de entrada antiguo (se mantiene por compatibilidad).
+ * Si no hay perfil activo abre el asistente de creación y espera a que termine;
+ * si la persona cancela devuelve null y quien llama decide qué hacer.
  */
-export function prepararPerfil({ onCrearAgentes = null } = {}) {
+export async function prepararPerfil({ onCrearAgentes = null } = {}) {
   onCrearAgentes = onCrearAgentesOverride(onCrearAgentes);
   ensureEstilos();
   plantilla();
@@ -853,15 +864,26 @@ export function prepararPerfil({ onCrearAgentes = null } = {}) {
   const guardado = leerPerfiles();
   const idActivo = (() => { try { return localStorage.getItem(KEY_ACT); } catch { return ""; } })();
   const previo = guardado.find((p) => p.id === idActivo);
+  if (previo) { activo = previo; aplicarPerfilTema(); return activo; }
 
-  if (previo) { activo = previo; aplicarPerfilTema(); return Promise.resolve(activo); }
+  return new Promise((resolve) => {
+    resolverWizard = resolve;
+    modo = "nuevo";
+    abrirWizard(perfilNuevo("", ESCUADRONES[0]));
+  });
+}
 
-  const root = plantilla();
-  root.hidden = false;
-  root.querySelector("#pfLogin").hidden = false;
-  root.querySelector("#pfWizard").hidden = true;
-  const conIntro = mostrarIntro();
-  return new Promise((resolve) => { resolverAcceso = resolve; if (conIntro) root.dataset.intro = "1"; });
+/**
+ * Abre el asistente para crear un cuartel desde cero y devuelve el perfil
+ * creado (o null si se cancela). Lo usa la pantalla de acceso.
+ */
+export function crearPerfilAsistente({ perfil = null } = {}) {
+  ensureEstilos();
+  plantilla();
+  cablear();
+  modo = "nuevo";
+  abrirWizard(perfil || perfilNuevo("", ESCUADRONES[0]));
+  return new Promise((resolve) => { resolverWizard = resolve; });
 }
 
 function onCrearAgentesOverride(fn) { return fn; }
@@ -875,12 +897,31 @@ export function abrirPersonalizacion(pasoInicial = 3) {
   irA(pasoInicial);
 }
 
-/** Cierra la sesión y vuelve al acceso. */
-export function cerrarSesion() {
+/**
+ * Cierra la sesión: olvida el perfil activo (y la sesión de Firebase si la hay)
+ * y vuelve a la pantalla de acceso sin recargar la página.
+ */
+export async function cerrarSesion() {
   try { localStorage.removeItem(KEY_ACT); } catch {}
-  const root = plantilla();
-  root.hidden = false;
-  root.querySelector("#pfLogin").hidden = false;
-  root.querySelector("#pfWizard").hidden = true;
-  renderLogin();
+  try {
+    const { nubeDisponible, cargarSDK } = await import("./sesion.js");
+    if (nubeDisponible()) {
+      const s = await cargarSDK();
+      await s.authMod.signOut(s.auth);
+    }
+  } catch {}
+  const { mostrarAcceso, alEntrar } = await import("./acceso.js");
+  activo = null;
+  alEntrar((nuevo) => {
+    if (!nuevo) return;
+    activo = nuevo;
+    aplicarPerfilTema();
+    window.dispatchEvent(new CustomEvent("perfil-cambiado", { detail: nuevo }));
+  });
+  const nuevo = await mostrarAcceso();
+  if (nuevo) {
+    activo = nuevo;
+    aplicarPerfilTema();
+    window.dispatchEvent(new CustomEvent("perfil-cambiado", { detail: nuevo }));
+  }
 }

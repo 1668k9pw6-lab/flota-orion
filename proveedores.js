@@ -11,7 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const DIR_DATOS = path.join(__dirname, "datos");
+const { DATOS: DIR_DATOS } = require("./rutas.js");
 if (!fs.existsSync(DIR_DATOS)) fs.mkdirSync(DIR_DATOS, { recursive: true });
 const ARCHIVO = path.join(DIR_DATOS, "proveedores.json");
 
@@ -21,7 +21,12 @@ const CATALOGO = {
     nombre: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
     modelo: "nvidia/nemotron-3-ultra-550b-a55b:free",
-    respaldos: ["nvidia/nemotron-3.5-lightning:free"],
+    respaldos: [
+      "nvidia/nemotron-3.5-lightning:free",
+      "nvidia/nemotron-3.5-super-vl:free",
+      "google/gemma-4-31b-it:free",
+      "meta/muse-ember-1.1:free",
+    ],
     web: "https://openrouter.ai/keys",
     nota: "Una sola clave da acceso a cientos de modelos. Tiene modelos gratuitos.",
     cabeceras: { "HTTP-Referer": "http://localhost:4719", "X-Title": "Base Aurora" },

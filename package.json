@@ -48,6 +48,7 @@
     "files": [
       "package.json",
       "servidor.js",
+      "rutas.js",
       "motor.js",
       "db.js",
       "ajustes.js",
@@ -60,6 +61,7 @@
       ".env.publico",
       "electron/**/*",
       "public/**/*",
+      "pruebas/**/*",
       "build/icon.png",
       "build/**/*",
       "LICENSE"

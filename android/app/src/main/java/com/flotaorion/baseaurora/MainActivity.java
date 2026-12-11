@@ -136,6 +136,13 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                // Google y el proveedor de SMS necesitan abrirse en el navegador:
+                // dentro del WebView Google bloquea el acceso ("disallowed_useragent").
+                if (url.startsWith("https://accounts.google.com") || url.startsWith("https://accounts.youtube.com")
+                        || url.contains("recaptcha") || url.startsWith("intent:")) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
+                    return true;
+                }
                 if (url.startsWith("http://") || url.startsWith("https://")) {
                     view.loadUrl(url);
                     return true;

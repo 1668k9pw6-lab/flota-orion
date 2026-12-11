@@ -68,8 +68,23 @@ servidor y abre el navegador. La ventana negra tiene que quedar abierta.
 Abre `http://127.0.0.1:4719`. Al arrancar, la consola imprime también el enlace
 para el móvil.
 
-La primera vez verás la pantalla de **acceso al cuartel**. Crea un perfil (o entra
-como invitado) y el asistente te guiará en seis pasos:
+La primera vez verás la pantalla de **acceso al cuartel**. Ahí puedes entrar de
+cinco maneras:
+
+| Forma | Qué necesitas |
+|---|---|
+| **Google** | Una cuenta de Google (necesita Firebase configurado) |
+| **Correo** | Correo y contraseña, o un enlace mágico al buzón |
+| **Teléfono** | Un número con prefijo internacional (`+57 300 123 4567`) y un SMS |
+| **Usuario** | Un alias y una contraseña (se guarda como `usuario@aurora.local`) |
+| **Invitado** | Nada: entras al instante, sin cuenta y sin guardar nada |
+
+Si no has configurado Firebase, la app funciona en **modo local**: solo perfiles
+en este navegador. Con Firebase configurado, el cuartel se guarda en la nube y
+puedes entrar desde el móvil o desde otro equipo. La guía completa está en
+**[docs/FIREBASE.md](docs/FIREBASE.md)**.
+
+Si eliges **crear perfil local**, el asistente te guiará en seis pasos:
 
 1. **Bienvenida** — tu nombre y un PIN opcional de 4 dígitos.
 2. **Tripulación** — elige un grupo precreado o crea agentes desde cero.
@@ -78,17 +93,17 @@ como invitado) y el asistente te guiará en seis pasos:
 5. **Tu capitán** — nombre y aspecto del agente que recibe tus órdenes.
 6. **Tu cuartel** — nombre, lema, emblema y color principal de la base.
 
-Todo se guarda en `localStorage` en tu navegador. No hay cuentas en la nube: el PIN
-solo evita que otra persona abra tu perfil en **ese mismo equipo** (no es seguridad
+En modo local todo se guarda en `localStorage` en tu navegador: el PIN solo evita
+que otra persona abra tu perfil en **ese mismo equipo** (no es seguridad
 criptográfica). Para usar la API, entra después en ⚙ → **API de IA**.
 
 Antes del acceso se muestra una **presentación cinematográfica** con radar, flota y
 secuencia de arranque. Se puede saltar o avanza sola; solo aparece la primera vez.
 
 El mismo acceso y el mismo asistente aparecen en el móvil, con controles adaptados
-a pantalla estrecha. Los perfiles se guardan por navegador/dispositivo. La
-sincronización con cuentas en la nube está documentada en [docs/CLOUD.md](docs/CLOUD.md)
-y aún no está activa.
+a pantalla estrecha. Los perfiles se guardan por navegador/dispositivo. Con
+Firebase activado, el mismo acceso funciona en cualquier equipo y el cuartel se
+sincroniza solo (ver [docs/FIREBASE.md](docs/FIREBASE.md)).
 
 ---
 

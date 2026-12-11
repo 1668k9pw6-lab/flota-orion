@@ -459,11 +459,17 @@
   </div>
 </div>
 
-<script type="module" src="base-ui.js"></script>
 <script>
+// Un service worker viejo puede servir una versión antigua de la app y dejar el
+// acceso en bucle. Si la copia no es la actual, se borra y se recarga una vez.
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.register("sw.js").then((reg) => {
+    // busca versión nueva en cada carga; el sw nuevo toma el control solo
+    reg.update().catch(() => {});
+  }).catch(() => {});
 }
 </script>
+<script src="firebase-config.js" onerror="this.remove()"></script>
+<script type="module" src="base-ui.js"></script>
 </body>
 </html>

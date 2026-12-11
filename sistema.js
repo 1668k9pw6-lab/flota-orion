@@ -6,9 +6,10 @@ const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
 
-const DIR_CAP = path.join(__dirname, "datos", "capturas");
+const { DATOS } = require("./rutas.js");
+const DIR_CAP = path.join(DATOS, "capturas");
 if (!fs.existsSync(DIR_CAP)) fs.mkdirSync(DIR_CAP, { recursive: true });
-const LOG = path.join(__dirname, "datos", "auditoria.log");
+const LOG = path.join(DATOS, "auditoria.log");
 
 // primer token permitido (solo lectura / diagnóstico)
 const PERMITIDOS = new Set([

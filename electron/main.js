@@ -46,7 +46,18 @@ let puerto = 0;
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch("disable-gpu");
 app.commandLine.appendSwitch("disable-gpu-compositing");
+
+// --- Windows: error fatal de ACL que impedía abrir la app instalada ---
+// Chromium crea un sandbox con un token de AppContainer. Si la carpeta de
+// instalación (por ejemplo "C:\Users\...\AppData\Local\Programs\Base Aurora")
+// tiene una entrada de SID de AppContainer pero NO tiene la de
+// ALL APPLICATION PACKAGES, Windows deniega el acceso y Electron aborta con:
+//   "Sandboxed processes cannot read <carpeta> ... icacls ... /grant *S-1-15-2-1"
+// La app se cerraba al instante sin ventana ni error visible.
+// La app es local y solo escucha en 127.0.0.1, así que se desactiva el sandbox.
 app.commandLine.appendSwitch("no-sandbox");
+app.commandLine.appendSwitch("disable-features", "RendererCodeIntegrity");
+if (process.platform === "win32") app.commandLine.appendSwitch("disable-sandbox");
 
 function puertoLibre() {
   return new Promise((resolve, reject) => {
@@ -82,6 +93,14 @@ function iniciarServidor() {
   env.FLOTA_TOKEN = ""; // el escritorio no necesita token: nunca sale de este equipo
   env.ELECTRON_RUN_AS_NODE = "1";
   env.AURORA_ESCRITORIO = "1";
+  // Los datos (misiones, ajustes, tareas, capturas) NO se guardan dentro de
+  // "Program Files": ahí la instalación puede quedar sin permisos de escritura
+  // y la app se caería al guardar. Se usan las carpetas del usuario:
+  //   %APPDATA%\Base Aurora\datos  → ajustes, tareas, auditoría
+  //   %APPDATA%\Base Aurora\claves → claves de API que añadas desde la interfaz
+  env.AURORA_DATOS = path.join(require("os").homedir(), "AppData", "Roaming", "Base Aurora", "datos");
+  env.AURORA_CLAVES = path.join(require("os").homedir(), "AppData", "Roaming", "Base Aurora", "claves");
+  env.AURORA_ESPACIO = path.join(require("os").homedir(), "AppData", "Roaming", "Base Aurora", "espacio-trabajo");
 
   const ejecutable = process.execPath;
   const argumentos = [SERVIDOR];
@@ -214,6 +233,24 @@ process.on("unhandledRejection", (e) => {
 
 async function arrancar() {
   traza("arrancar", app.isPackaged ? "packaged" : "dev", RAIZ);
+
+  // Si Electron aborta antes de tener ventana (por ejemplo por el error de ACL
+  // del sandbox), no hay forma de mostrar un cuadro de diálogo: se deja un aviso
+  // en un archivo del escritorio para que el usuario no piense que no pasó nada.
+  const avisoFallo = (motivo) => {
+    try {
+      const escritorio = require("os").homedir() + "\\Desktop\\BASE AURORA - no se pudo abrir.txt";
+      require("fs").writeFileSync(
+        escritorio,
+        `BASE AURORA no se pudo abrir.\n\n${motivo}\n\n` +
+          `Traza completa: ${LOG_TRAZA}\n\n` +
+          `Este programa es local y no necesita internet para arrancar.`,
+        "utf8"
+      );
+      traza("aviso escrito en", escritorio);
+    } catch {}
+  };
+
   const obtenido = app.requestSingleInstanceLock();
   if (!obtenido) {
     app.quit();
@@ -239,6 +276,7 @@ async function arrancar() {
     traza("servidor listo", puerto);
   } catch (e) {
     traza("fallo servidor", e.message);
+    avisoFallo("El servidor local no arrancó: " + e.message);
     dialog.showErrorBox("BASE AURORA", "No pude iniciar el servidor local: " + e.message);
     app.quit();
     return;
@@ -250,6 +288,16 @@ async function arrancar() {
     if (BrowserWindow.getAllWindows().length === 0) crearVentana();
   });
 }
+
+// Si la app muere antes de abrir la ventana, se escribe el aviso y se registra
+// el motivo. Así el usuario encuentra la explicación y la traza.
+process.on("exit", (codigo) => {
+  if (codigo !== 0) {
+    try {
+      require("fs").appendFileSync(LOG_TRAZA, `${new Date().toISOString()} salida con código ${codigo}\n`);
+    } catch {}
+  }
+});
 
 app.on("before-quit", () => {
   saliendo = true;

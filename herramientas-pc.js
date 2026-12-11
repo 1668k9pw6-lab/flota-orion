@@ -9,10 +9,14 @@
 const fs = require("fs");
 const path = require("path");
 
+const { DATOS } = require("./rutas.js");
+
 const RAIZ = __dirname;
-const ESPACIO = path.join(RAIZ, "espacio-trabajo");
-const BACKUPS = path.join(RAIZ, "datos", "backups");
-const AUDITORIA = path.join(RAIZ, "datos", "auditoria.log");
+const ESPACIO = process.env.AURORA_ESPACIO
+  ? path.resolve(process.env.AURORA_ESPACIO)
+  : path.join(RAIZ, "espacio-trabajo");
+const BACKUPS = path.join(DATOS, "backups");
+const AUDITORIA = path.join(DATOS, "auditoria.log");
 const MAX_ARCHIVO = 400 * 1024;
 
 for (const d of [ESPACIO, BACKUPS]) {
