@@ -1,0 +1,14 @@
+{
+  "name": "BASE AURORA — Comando de Agentes",
+  "short_name": "AURORA",
+  "description": "Buque de mando con agentes digitales, misiones y vida autónoma.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05080c",
+  "theme_color": "#0d141c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

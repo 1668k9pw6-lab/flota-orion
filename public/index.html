@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>BASE AURORA — Comando de Agentes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+
+<div id="boot">
+  <div class="boot-box">
+    <div class="boot-emblem"><span></span><span></span><span></span><span></span></div>
+    <h1>BASE AURORA</h1>
+    <p>COMANDO DE AGENTES DIGITALES · SECTOR 7</p>
+    <div class="boot-track"><i id="bootFill"></i></div>
+    <pre id="bootTxt"></pre>
+  </div>
+</div>
+
+<div id="app" class="off">
+  <header class="hud">
+    <div class="logo">
+      <div id="hEmblema" class="logo-em">⚓</div>
+      <div>
+        <b id="tHeaderTitulo">BASE AURORA</b>
+        <small id="hSub">SECTOR 7 · OPERATIVO</small>
+      </div>
+    </div>
+
+    <div class="crumb" id="crumb">BASE AURORA<span>›</span>SECTOR 7<span>›</span><b id="crumbSala">PUENTE</b></div>
+
+    <div class="hstats">
+      <div class="hs"><label>UNIDADES</label><b id="hUni">0</b></div>
+      <div class="hs"><label>ÉXITO</label><b id="hExito">—</b></div>
+      <div class="hs"><label>HORA</label><b id="hRel">--:--</b></div>
+    </div>
+
+    <div class="hbtns">
+      <select id="navSala" class="navsel" data-tip="Ir a una sala del buque">
+        <option value="">⌖ IR A SALA</option>
+        <option value="puente">Puente de mando</option><option value="torre">Torre</option>
+        <option value="cubierta">Cubierta de vuelo</option><option value="radio">Comunicaciones</option>
+        <option value="boveda">Bóveda de datos</option><option value="reunion">Reuniones</option>
+        <option value="comedor">Cocina</option><option value="dormitorio">Dormitorios</option>
+        <option value="almacen">Munición</option><option value="maquinas">Máquinas</option>
+        <option value="angar">Hangar</option>
+      </select>
+      <button id="bCentrar" class="ibtn icon" data-tip="Centrar mapa">⌖</button>
+      <button id="bZoomOut" class="ibtn icon" data-tip="Alejar">−</button>
+      <button id="bZoomIn" class="ibtn icon" data-tip="Acercar">+</button>
+      <div class="menu-wrap">
+        <button id="menuBtn" class="ibtn icon menu-btn" data-tip="Más opciones">⚙</button>
+        <div class="menu-pop" id="menuPop">
+          <button data-menu="noche"><span>◐</span> Día / noche</button>
+          <button data-menu="sonido"><span>♪</span> Sonido</button>
+          <button data-menu="equipo"><span>◉</span> Canal del equipo</button>
+          <button data-menu="contratar"><span>＋</span> Contratar agente</button>
+          <button data-menu="tareas"><span>◷</span> Tareas programadas</button>
+          <button data-menu="historial"><span>▤</span> Historial</button>
+          <button data-menu="guia"><span>?</span> Guía rápida</button>
+          <button data-menu="miPerfil"><span>⚑</span> Mi perfil y cuartel</button>
+          <button class="menu-sep" data-menu="tutorial"><span>?</span> Ver tutorial</button>
+          <button data-menu="cambiarPerfil"><span>⇄</span> Cambiar de perfil</button>
+          <button data-menu="conexion"><span>⌘</span> Abrir en el móvil</button>
+          <button data-menu="proveedores"><span>⚡</span> API de IA</button>
+          <button data-menu="ajustes"><span>⚙</span> Ajustes</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage">
+    <canvas id="mapa"></canvas>
+    <div class="map-tip" id="mapTip"></div>
+    <div class="scanlines"></div>
+
+    <!-- ROSTER -->
+    <div class="roster" id="roster"></div>
+
+    <!-- CENTRO DE MISIONES -->
+    <section class="mando" id="mando">
+      <div class="mando-head">
+        <span class="m-title">◈ CENTRO DE MISIONES</span>
+        <span class="m-id" id="mandoId">—</span>
+        <span class="chip" id="mandoEstado">EN ESPERA</span>
+        <button class="mini" id="mandoToggle">ocultar</button>
+      </div>
+      <div class="mando-body">
+        <div class="m-obj" id="mandoObj">Sin misión activa. El Almirante espera en el puente.</div>
+        <div class="flujo" id="flujoMision">
+          <span data-f="plan"><b>◈</b> PLAN</span><span data-f="convocar"><b>◎</b> CONVOCAR</span>
+          <span data-f="trabajar"><b>⚙</b> TRABAJAR</span><span data-f="traspaso"><b>⇄</b> TRASPASO</span>
+          <span data-f="informe"><b>▤</b> INFORME</span>
+        </div>
+        <div class="mando-extra">
+          <div class="m-bar"><i id="mandoBar"></i></div>
+          <div class="m-pasos" id="mandoPasos"></div>
+          <div class="m-pie">
+            <span id="mandoTiempo">00:00</span>
+            <span id="mandoCoste">$0</span>
+            <span id="mandoVer">—</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL LATERAL -->
+    <aside class="side" id="side">
+      <div class="side-tabs">
+        <button class="tab on" data-tab="ficha">FICHA</button>
+        <button class="tab" data-tab="canal">CANAL</button>
+        <button class="tab" data-tab="equipo">EQUIPO</button>
+        <button class="xbtn" id="sClose">×</button>
+      </div>
+
+      <div class="tab-pane on" id="paneFicha">
+        <div class="ficha-top" id="fichaTop"></div>
+        <div class="ficha-datos" id="fichaDatos"></div>
+        <div class="chat">
+          <div class="chat-head">
+            <span id="chatWho">CANAL DIRECTO</span>
+            <button class="mini" id="bLimpiar">limpiar</button>
+          </div>
+          <div class="chat-log" id="chatLog"></div>
+          <button class="chat-toggle" id="bChatToggle">▲ ver más</button>
+          <div class="chat-input">
+            <button id="bAdjuntarDirecto" class="attach" title="Adjuntar archivo a esta orden directa">＋</button>
+            <textarea id="orden" rows="1" placeholder="Tarea directa para este agente..."></textarea>
+            <button id="bEnviar" class="send" title="Enviar tarea directa">➤</button>
+          </div>
+          <div class="adj-lista" id="adjDirectosLista"></div>
+          <input type="file" id="inputDirecto" class="off" multiple>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="paneCanal">
+        <div class="canal-log" id="cLog">
+          <div class="cl-sys">Sin tráfico. Despacha una misión para ver al estado mayor coordinarse.</div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="paneEquipo">
+        <div class="equipo-head">CANAL GENERAL · EL ALMIRANTE RESPONDE POR TODOS</div>
+        <div class="equipo-log" id="eLog">
+          <div class="cl-sys">Habla con toda la tripulación. No despacha una misión: solo conversa.</div>
+        </div>
+        <div class="chat-input">
+          <textarea id="equipoTexto" rows="1" placeholder="Mensaje para todo el equipo..."></textarea>
+          <button id="bEquipoEnviar" class="send">➤</button>
+        </div>
+      </div>
+    </aside>
+
+
+    <!-- BARRA DE TAREA · estilo chat -->
+    <form class="chatbar" id="chatbar" autocomplete="off">
+      <div class="cb-adj" id="cbAdj"></div>
+      <div class="cb-row">
+        <button type="button" class="cb-ico" id="cbAdjuntar" title="Adjuntar archivos">＋</button>
+        <textarea id="cbTexto" rows="1" placeholder="Escríbele una tarea a la flota…"></textarea>
+        <button type="button" class="cb-ico" id="cbAvanzado" title="Opciones avanzadas">⋯</button>
+        <button type="submit" class="cb-enviar" id="cbEnviar" title="Enviar tarea">➤</button>
+      </div>
+      <div class="cb-hint" id="cbHint">El Almirante reparte el trabajo entre la tripulación.</div>
+    </form>
+
+    <div class="banner" id="banner">
+      <div class="banner-in">
+        <div class="banner-ico" id="bannerIco">✓</div>
+        <div class="banner-t" id="bannerT">MISIÓN COMPLETADA</div>
+        <div class="banner-s" id="bannerS"></div>
+        <div class="banner-btns">
+          <button class="ibtn" id="bannerVer">VER INFORME</button>
+          <button class="ibtn" id="bannerOk">CONTINUAR</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </main>
+
+  <footer class="statusbar">
+    <span id="sbText">En línea. Todos los sistemas operativos.</span>
+    <span id="sbClaves"></span>
+    <span id="sbClock"></span>
+  </footer>
+
+  <nav class="mobile-nav" aria-label="Navegación móvil">
+    <button data-m="mapa"><span>⌖</span>MAPA</button>
+    <button data-m="mision"><span>▶</span>MISIÓN</button>
+    <button data-m="equipo"><span>◉</span>EQUIPO</button>
+    <button data-m="historial"><span>▤</span>HISTORIAL</button>
+    <button data-m="guia"><span>?</span>AYUDA</button>
+  </nav>
+</div>
+
+<!-- MODAL: NUEVA MISIÓN -->
+<div class="modal" id="modalNueva">
+  <div class="modal-box">
+    <div class="modal-head">
+      <span>▶ DESPACHAR MISIÓN</span>
+      <button class="xbtn" data-cerrar="modalNueva">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="hint">El Almirante recibe la orden en el cuartel, convoca al estado mayor en la sala de reuniones y reparte el trabajo.</p>
+      <textarea id="misionTexto" rows="4" placeholder="Ej: Prepara un resumen ejecutivo con tres conclusiones y próximos pasos."></textarea>
+      <div class="ejemplos" id="ejemplos"></div>
+      <div class="bloque-adj">
+        <label class="adj-label">ARCHIVOS O FOTOS DE EVIDENCIA
+          <input type="file" id="misionArchivos" multiple accept="image/*,.pdf,.txt,.md,.csv,.log,.json">
+        </label>
+        <div class="adj-lista" id="misionAdjLista"></div>
+      </div>
+      <div class="bloque-sub">
+        <div class="sub-head"><span>SUBTAREAS (opcional)</span><button class="mini" id="bAgregarSubtarea">+ AGREGAR</button></div>
+        <div id="subLista" class="sub-lista"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="ibtn" data-cerrar="modalNueva">CANCELAR</button>
+      <button class="ibtn gold" id="bDespachar">DESPACHAR ▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: AJUSTES -->
+<div class="modal" id="modalAjustes">
+  <div class="modal-box">
+    <div class="modal-head">
+      <span>⚙ AJUSTES DE LA BASE</span>
+      <button class="xbtn" data-cerrar="modalAjustes">×</button>
+    </div>
+    <div class="modal-body aj-body">
+      <div class="aj-grid">
+        <label class="aj-item"><span>SONIDO</span><select id="ajSonido"><option value="true">ACTIVADO</option><option value="false">DESACTIVADO</option></select></label>
+        <label class="aj-item"><span>MODO NOCHE</span><select id="ajNoche"><option value="false">DÍA</option><option value="true">NOCHE</option></select></label>
+        <label class="aj-item"><span>LLUVIA</span><select id="ajLluvia"><option value="false">DESPEJADO</option><option value="true">LLOVIZNA</option></select></label>
+        <label class="aj-item"><span>VIDA AUTÓNOMA</span><select id="ajVida"><option value="true">ACTIVADA</option><option value="false">DESACTIVADA</option></select></label>
+        <label class="aj-item"><span>VELOCIDAD</span><select id="ajVelocidad"><option value="0.5">LENTA</option><option value="1">NORMAL</option><option value="1.5">RÁPIDA</option><option value="2">MUY RÁPIDA</option></select></label>
+        <label class="aj-item"><span>PERMISOS DEL HACKER</span><select id="ajPermisos"><option value="off">DESACTIVADOS</option><option value="lectura">SOLO LECTURA</option><option value="operativo">DIAGNÓSTICO REAL</option></select></label>
+        <label class="aj-item aj-code"><span>PERMISO DE CÓDIGO / PC</span><select id="ajCodigo"><option value="off">DESACTIVADO</option><option value="workspace">ESPACIO DE TRABAJO</option><option value="proyecto">PROYECTO LOCAL</option><option value="pc">PC + RUTAS EXTRAS</option></select></label>
+        <label class="aj-item"><span>CAPTURAS</span><select id="ajCapturas"><option value="true">PERMITIDAS</option><option value="false">BLOQUEADAS</option></select></label>
+        <label class="aj-item"><span>GRÁFICOS EN INFORMES</span><select id="ajGraficos"><option value="true">MOSTRAR</option><option value="false">OCULTAR</option></select></label>
+      </div>
+      <div class="aj-note">DIAGNÓSTICO REAL = el Hacker puede pedir comandos de solo lectura (tasklist, ipconfig, systeminfo...) y capturas. Nada destructivo. Cada acción queda registrada.</div>
+      <div class="aj-note aj-code-note">
+        <b>PERMISO DE CÓDIGO:</b> los agentes podrán crear y modificar archivos con herramientas auditadas.
+        Siempre hay backup antes de escribir; nunca borran ni ejecutan código. "PC + rutas extras"
+        solo funciona con <code>FLOTA_RUTAS_PERMITIDAS</code> configurada en este equipo.
+      </div>
+      <div class="aj-audit">
+        <div class="aj-audit-head"><b>AUDITORÍA DEL HACKER</b><button class="mini" id="ajAuditRefresh">actualizar</button></div>
+        <pre id="ajAuditoria">Cargando...</pre>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="ibtn" id="ajRestaurar">VALORES BASE</button>
+      <button class="ibtn" data-cerrar="modalAjustes">CANCELAR</button>
+      <button class="ibtn gold" id="ajGuardar">GUARDAR</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: TAREAS PROGRAMADAS -->
+<div class="modal" id="modalTareas">
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <span>◷ TAREAS PROGRAMADAS</span>
+      <span class="mini" id="tarResumen">—</span>
+      <button class="xbtn" data-cerrar="modalTareas">×</button>
+    </div>
+    <div class="modal-body tar-body">
+      <p class="hint">
+        Repite misiones u órdenes directas sin que estés pendiente. Se guardan en este equipo,
+        se ejecutan aunque no abras la interfaz y nunca se solapan consigo mismas.
+      </p>
+
+      <div class="tar-form">
+        <label class="campo"><span>NOMBRE</span><input id="tarNombre" maxlength="80" placeholder="Ej: Informe diario de la flota"></label>
+        <label class="campo"><span>TIPO</span><select id="tarTipo">
+          <option value="mision">Misión completa (todo el equipo)</option>
+          <option value="agente">Tarea directa a un agente</option>
+        </select></label>
+        <label class="campo" id="tarAgenteWrap"><span>AGENTE</span><select id="tarAgente"></select></label>
+        <label class="campo"><span>REPETICIÓN</span><select id="tarModo">
+          <option value="minutos">Cada X minutos</option>
+          <option value="horas">Cada X horas</option>
+          <option value="diaria">Diaria a una hora</option>
+          <option value="semanal">Semanal, días y hora</option>
+          <option value="cron">Expresión cron</option>
+          <option value="una_vez">Una sola vez</option>
+        </select></label>
+
+        <label class="campo tar-campo" id="tarCadaWrap"><span>CADA</span><input id="tarCada" type="number" min="1" max="100000" value="30"></label>
+        <label class="campo tar-campo" id="tarHoraWrap"><span>HORA</span><input id="tarHora" type="time" value="09:00"></label>
+        <label class="campo tar-campo" id="tarCronWrap"><span>CRON (5 CAMPOS)</span><input id="tarCron" maxlength="120" value="0 9 * * 1-5" placeholder="0 9 * * 1-5"></label>
+        <label class="campo tar-campo" id="tarFechaWrap"><span>FECHA Y HORA</span><input id="tarFecha" type="datetime-local"></label>
+
+        <div class="campo tar-campo" id="tarDiasWrap"><span>DÍAS</span>
+          <div class="tar-dias" id="tarDias">
+            <button type="button" data-d="0">D</button><button type="button" data-d="1">L</button>
+            <button type="button" data-d="2">M</button><button type="button" data-d="3">X</button>
+            <button type="button" data-d="4">J</button><button type="button" data-d="5">V</button>
+            <button type="button" data-d="6">S</button>
+          </div>
+        </div>
+
+        <label class="campo tar-texto"><span>INSTRUCCIÓN</span><textarea id="tarTexto" rows="3" maxlength="4000" placeholder="Qué debe hacer exactamente la flota…"></textarea></label>
+        <label class="tar-activa"><input type="checkbox" id="tarActiva" checked> ACTIVA AL GUARDAR</label>
+      </div>
+
+      <div class="tar-acciones">
+        <button class="ibtn gold" id="bTarGuardar">GUARDAR TAREA</button>
+        <button class="ibtn" id="bTarLimpiar">NUEVA</button>
+        <button class="ibtn" id="bTarRecargar">RECARGAR</button>
+      </div>
+
+      <div class="tar-lista" id="tarLista">
+        <div class="cl-sys">Cargando tareas…</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="ibtn gold" data-cerrar="modalTareas">LISTO</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: ABRIR EN EL MÓVIL -->
+<div class="modal" id="modalConexion">
+  <div class="modal-box">
+    <div class="modal-head">
+      <span>⌘ ABRIR EN EL MÓVIL</span>
+      <button class="xbtn" data-cerrar="modalConexion">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="hint">
+        El móvil tiene que estar en <b>la misma red Wi-Fi</b> que este equipo.
+        Copia el enlace y pégalo en el navegador del teléfono.
+      </p>
+      <div class="cx-lista" id="cxLista"></div>
+      <div class="aj-note" id="cxNota"></div>
+      <div class="cx-pasos">
+        <b>SI NO ABRE</b>
+        <ol>
+          <li>Que el teléfono esté en la misma Wi-Fi (no en datos móviles).</li>
+          <li>Que el servidor siga corriendo: la ventana negra no se cierra.</li>
+          <li>Permitir el puerto en el firewall: ejecuta <code>PERMITIR-MOVIL.bat</code> y acepta el aviso de Windows.</li>
+          <li>Algunos routers aíslan los dispositivos entre sí (aislamiento de AP). Si es el caso, usa el hotspot del PC.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="ibtn" id="cxCopiarTodas">COPIAR ENLACE</button>
+      <button class="ibtn gold" data-cerrar="modalConexion">LISTO</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: PROVEEDORES DE IA -->
+<div class="modal" id="modalProv">
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <span>⚡ API DE IA · CONECTA LA TUYA</span>
+      <span class="mini" id="provResumen"></span>
+      <button class="xbtn" data-cerrar="modalProv">×</button>
+    </div>
+    <div class="modal-body prov-body">
+      <p class="hint">
+        La flota no trae claves. Cada persona conecta su propia API y paga su consumo.
+        Puedes poner varias: si una se agota o falla, la siguiente entra sola y la misión sigue.
+      </p>
+
+      <div class="prov-lista" id="provLista"></div>
+
+      <div class="prov-add">
+        <div class="prov-add-head"><b>＋ AÑADIR PROVEEDOR</b></div>
+        <div class="prov-form">
+          <label class="campo"><span>PROVEEDOR</span><select id="provSel"></select></label>
+          <label class="campo"><span>ETIQUETA (opcional)</span><input id="provEtiqueta" maxlength="30" placeholder="personal, trabajo, prueba..."></label>
+          <label class="campo"><span>API KEY</span><input id="provClave" type="password" autocomplete="off" placeholder="sk-..."></label>
+          <label class="campo prov-modelo"><span>MODELO</span><input id="provModelo" maxlength="80" placeholder="se rellena solo"></label>
+        </div>
+        <div class="prov-nota" id="provNota"></div>
+        <div class="prov-acciones">
+          <button class="ibtn gold" id="bProvAgregar">GUARDAR Y PROBAR</button>
+          <a class="prov-link" id="provWeb" target="_blank" rel="noopener">dónde consigo la clave ↗</a>
+        </div>
+      </div>
+
+      <div class="aj-note">
+        Las claves se guardan solo en tu equipo, en <code>datos/proveedores.json</code>.
+        Ese archivo está fuera de git: nunca se sube al repositorio.
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="ibtn" id="bProvRefresh">RECARGAR</button>
+      <button class="ibtn gold" data-cerrar="modalProv">LISTO</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: HISTORIAL -->
+<div class="modal" id="modalHistorial">
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <span>▤ HISTORIAL DE MISIONES</span>
+      <span class="mini" id="hResumen"></span>
+      <button class="xbtn" data-cerrar="modalHistorial">×</button>
+    </div>
+    <div class="modal-body split">
+      <div class="hist-lista" id="histLista"></div>
+      <div class="hist-detalle" id="histDetalle">
+        <div class="cl-sys">Selecciona una misión para ver el detalle.</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="ibtn gold" id="bContinuarMision">↳ CONTINUAR MISIÓN</button>
+      <button class="ibtn" id="bBorrarHistorial">BORRAR HISTORIAL</button>
+      <button class="ibtn" data-cerrar="modalHistorial">CERRAR</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: GUÍA RÁPIDA -->
+<div class="modal" id="modalGuia">
+  <div class="modal-box">
+    <div class="modal-head"><span>? GUÍA RÁPIDA</span><button class="xbtn" data-cerrar="modalGuia">×</button></div>
+    <div class="modal-body guia">
+      <div class="guia-item"><b>⌖ MAPA</b><span>Arrastra para mover. Rueda o +/− para acercar. Doble clic centra. Usa “IR A SALA” para saltar a un compartimento.</span></div>
+      <div class="guia-item"><b>▶ NUEVA MISIÓN</b><span>El Almirante recibe el encargo, convoca al estado mayor, reparte tareas y entrega un informe claro. Puedes adjuntar fotos/archivos y dividir en subtareas.</span></div>
+      <div class="guia-item"><b>➤ TAREA DIRECTA</b><span>Habla con un agente desde su ficha. No dispara una misión general. Úsalo para una orden puntual.</span></div>
+      <div class="guia-item"><b>◉ EQUIPO</b><span>Canal general. El Almirante responde por todos sin iniciar una misión.</span></div>
+      <div class="guia-item"><b>▤ HISTORIAL</b><span>Revisa informes y pulsa “CONTINUAR MISIÓN” para generar la siguiente con coherencia.</span></div>
+      <div class="guia-item"><b>◷ TAREAS PROGRAMADAS</b><span>Repite misiones u órdenes directas por minutos, horas, día, semana, cron o una sola vez. Funcionan con la app cerrada y se registran en el historial de la tarea.</span></div>
+      <div class="guia-item"><b>⌨ PERMISO DE CÓDIGO</b><span>En Ajustes puedes autorizar a los agentes a crear y editar archivos. Empieza con "ESPACIO DE TRABAJO". Cada escritura hace backup y queda en auditoría.</span></div>
+      <div class="guia-item"><b>＋ AGENTE</b><span>Contrata especialistas nuevos cuando la tarea lo pide.</span></div>
+      <div class="guia-item"><b>☂ / ◐ / ⚙</b><span>Lluvia, día/noche y ajustes. La tripulación sigue viviendo mientras no hay misión activa.</span></div>
+    </div>
+    <div class="modal-foot"><button class="ibtn gold" data-cerrar="modalGuia">ENTENDIDO</button></div>
+  </div>
+</div>
+
+<!-- MODAL: CONTRATAR AGENTE -->
+<div class="modal" id="modalContratar">
+  <div class="modal-box">
+    <div class="modal-head"><span>＋ CONTRATAR ESPECIALISTA</span><button class="xbtn" data-cerrar="modalContratar">×</button></div>
+    <div class="modal-body">
+      <p class="hint">El Almirante incorpora un agente nuevo a la tripulación. Queda guardado y aparece en el roster.</p>
+      <label class="campo"><span>NOMBRE</span><input id="contratarNombre" maxlength="40" placeholder="Ej: ARCHIVISTA"></label>
+      <label class="campo"><span>ROL</span><input id="contratarRol" maxlength="70" placeholder="Ej: Análisis de documentos antiguos"></label>
+      <label class="campo"><span>ESPECIALIDAD</span><textarea id="contratarEsp" rows="3" placeholder=" Qué hace mejor que nadie este agente"></textarea></label>
+    </div>
+    <div class="modal-foot">
+      <button class="ibtn" data-cerrar="modalContratar">CANCELAR</button>
+      <button class="ibtn gold" id="bContratarConfirmar">CONTRATAR</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="base-ui.js"></script>
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+{
+  "name": "flota-orion",
+  "version": "1.1.0",
+  "description": "Base naval de agentes digitales: buque isométrico en corte, tripulación de agentes de IA, tareas programadas, pool de APIs propio con failover y apps de escritorio/móvil.",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "node servidor.js",
+    "dev": "electron .",
+    "server": "node servidor.js",
+    "desktop": "electron .",
+    "build:desktop": "electron-builder --win --x64",
+    "build:desktop:dir": "electron-builder --dir"
+  },
+  "keywords": [
+    "agentes",
+    "ia",
+    "llm",
+    "openrouter",
+    "multi-agent",
+    "isometric",
+    "canvas",
+    "node",
+    "electron"
+  ],
+  "author": "Flota ORION contributors",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.flotaorion.baseaurora",
+    "productName": "Base Aurora",
+    "copyright": "Copyright © Flota ORION contributors",
+    "asar": false,
+    "npmRebuild": false,
+    "removePackageScripts": true,
+    "publish": null,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "package.json",
+      "servidor.js",
+      "motor.js",
+      "db.js",
+      "ajustes.js",
+      "proveedores.js",
+      "tareas.js",
+      "herramientas-pc.js",
+      "sistema.js",
+      "imagen.js",
+      "agentes.js",
+      ".env.publico",
+      "electron/**/*",
+      "public/**/*",
+      "build/icon.png",
+      "build/**/*",
+      "LICENSE"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Base Aurora",
+      "artifactName": "BaseAurora-${version}-Setup-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "BaseAurora-${version}-Portable-${arch}.${ext}"
+    },
+    "extraFiles": [
+      {
+        "from": "node_modules/electron/dist/electron.exe",
+        "to": "electron.exe"
+      }
+    ]
+  }
+}

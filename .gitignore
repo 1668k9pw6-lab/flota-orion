@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.local
+datos/
+capturas/
+capturas-electron/
+espacio-trabajo/
+dist/
+android/.build/
+android/keystore/
+*.log
+*.bak
+.DS_Store
+Thumbs.db

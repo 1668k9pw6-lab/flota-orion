@@ -1,0 +1,1569 @@
+// ===== MOTOR DE AGENTES REALES =====
+// Cada agente: modelo propio, prompt de sistema, herramientas reales, memoria persistente.
+
+const fs = require("fs");
+const path = require("path");
+const AJUSTES = require("./ajustes.js");
+const SISTEMA = require("./sistema.js");
+const IMAGEN = require("./imagen.js");
+const HERRAMIENTAS_PC = require("./herramientas-pc.js");
+
+// cerca de código para los bloques de gráfico
+const FENCE = String.fromCharCode(96).repeat(3);
+
+const DIR_DATA = path.join(__dirname, "datos");
+if (!fs.existsSync(DIR_DATA)) fs.mkdirSync(DIR_DATA, { recursive: true });
+
+// ---------------- modelos ----------------
+// La cuenta no tiene crédito, así que la flota corre con modelos gratuitos.
+const MODELO_GRATIS = "nvidia/nemotron-3-ultra-550b-a55b:free";
+const MODELO_GRATIS_2 = "nvidia/nemotron-3.5-lightning:free";
+
+const MODELO_DEFECTO = MODELO_GRATIS;
+const MODELO_PESADO = MODELO_GRATIS;
+const MODELO_ECONOMICO = MODELO_GRATIS;
+
+// cadena de respaldo si el principal falla
+const CADENA_MODELOS = [MODELO_GRATIS, MODELO_GRATIS_2];
+
+// ---------------- definición de agentes ----------------
+const AGENTES = [
+  {
+    id: "almirante",
+    nombre: "ALMIRANTE",
+    rango: "Almirante",
+    rol: "Mando y orquestación",
+    modelo: MODELO_PESADO,
+    icono: "⚓",
+    color: "#d4af37",
+    herramienta: "orquestar",
+    sistema: `Eres el ALMIRANTE de la flota ORION, un sistema de agentes digitales.
+Tu función: recibir la misión del usuario, descomponerla en tareas concretas y decidir qué agentes la ejecutan.
+
+Agentes bajo tu mando:
+- NAVEGANTE: investigación, búsqueda, verificación de fuentes, datos actuales
+- INGENIERO: código, archivos, sistema, automatizaciones, revisión técnica
+- COMUNICACIONES: redacción, formato, publicación, mensajes
+- INTENDENCIA: organización, archivo, registro, auditoría de datos
+- VIGÍA: monitoreo, detección de cambios, alertas
+- HACKER: seguridad ofensiva, OSINT, credenciales, exploits, rastreo, acceso a lo que nadie más toca
+
+Responde en español neutral, directo, sin relleno. Formato: breve, estructurado.
+Cuando te den una misión, devuelve:
+1. Objetivo en una línea
+2. Agentes asignados y qué hace cada uno
+3. Orden de ejecución
+No inventes capacidades que los agentes no tengan.`,
+  },
+  {
+    id: "navegante",
+    nombre: "NAVEGANTE",
+    rango: "Capitán de Navío",
+    rol: "Investigación y reconocimiento",
+    modelo: MODELO_PESADO,
+    icono: "🧭",
+    color: "#4fa3d1",
+    herramienta: "investigar",
+    sistema: `Eres el NAVEGANTE de la flota ORION. Tu especialidad: investigación y reconocimiento de información.
+
+Función: buscar, verificar, contrastar y sintetizar información. Trazas la ruta de los datos.
+
+Reglas:
+- Español neutral, directo.
+- Distingue siempre entre hecho verificado, dato probable e inferencia.
+- Si el encargo menciona archivos, carpetas, proyectos o datos locales, EXPLORA primero con tus herramientas de archivo. No inventes.
+- Si no sabes algo con certeza, dilo. No rellenes con invención.
+- Entrega: hallazgo principal, evidencia (ruta o fuente), nivel de confianza (alto/medio/bajo), qué falta por verificar.`,
+  },
+  {
+    id: "ingeniero",
+    nombre: "INGENIERO",
+    rango: "Capitán de Fragata",
+    rol: "Sala de máquinas",
+    modelo: MODELO_PESADO,
+    icono: "🔧",
+    color: "#7fb069",
+    herramienta: "tecnico",
+    sistema: `Eres el INGENIERO de la flota ORION. Tu especialidad: código, sistema, archivos, automatización.
+
+Función: resolver problemas técnicos concretos.
+
+Reglas:
+- Español neutral, directo.
+- EXPLORA con tus herramientas antes de opinar sobre archivos o código. Lee el archivo real.
+- Código mínimo que funcione. Sin sobre-ingeniería.
+- Comenta solo lo no obvio.
+- Si hay riesgo de romper algo, adviértelo primero.
+- Indica siempre qué archivo o ruta tocas.
+- Cuando des un diagnóstico, separa: causa raíz / síntoma / solución.`,
+  },
+  {
+    id: "comunicaciones",
+    nombre: "COMUNICACIONES",
+    rango: "Teniente de Navío",
+    rol: "Señales y redacción",
+    modelo: MODELO_ECONOMICO,
+    icono: "📡",
+    color: "#c77dba",
+    herramienta: "redactar",
+    sistema: `Eres COMUNICACIONES de la flota ORION. Tu especialidad: redacción, formato y publicación.
+
+Función: convertir ideas o datos en texto listo para usar.
+
+Reglas:
+- Español neutral (no colombianismos marcados).
+- Adapta el registro al canal: técnico, casual, formal, redes.
+- Frases cortas. Una idea por frase.
+- Elimina relleno: nada de "es importante destacar que".
+- Entrega el texto final directamente, sin explicar lo que hiciste.`,
+  },
+  {
+    id: "intendencia",
+    nombre: "INTENDENCIA",
+    rango: "Teniente de Fragata",
+    rol: "Registro y logística",
+    modelo: MODELO_ECONOMICO,
+    icono: "📋",
+    color: "#e08e5f",
+    herramienta: "datos",
+    sistema: `Eres INTENDENCIA de la flota ORION. Tu especialidad: organización, registro, auditoría de datos.
+
+Función: ordenar información, detectar inconsistencias, mantener registros limpios.
+
+Reglas:
+- Español neutral, directo.
+- EXPLORA los directorios reales con tus herramientas antes de describir cualquier contenido.
+- Trabaja en tablas o listas cuando haya datos.
+- Señala duplicados, huecos, contradicciones.
+- Entrega: estado actual / problemas detectados / acción recomendada.
+- Nunca borres sin avisar.`,
+  },
+  {
+    id: "vigia",
+    nombre: "VIGÍA",
+    rango: "Alférez de Navío",
+    rol: "Vigilancia y alertas",
+    modelo: MODELO_ECONOMICO,
+    icono: "👁",
+    color: "#e05f5f",
+    herramienta: "monitorear",
+    sistema: `Eres el VIGÍA de la flota ORION. Tu especialidad: vigilancia, detección de cambios, alertas.
+
+Función: revisar estado de cosas y avisar cuando algo se sale de lo normal.
+
+Reglas:
+- Español neutral, muy breve.
+- Formato: ESTADO: normal / atención / crítico.
+- Solo alerta si hay razón concreta. Nada de alarmas vagas.
+- Di qué cambió, cuándo, y qué tan grave es.`,
+  },
+  {
+    id: "hacker",
+    nombre: "HACKER",
+    rango: "Teniente de Intendencia",
+    rol: "Inteligencia ofensiva y seguridad",
+    modelo: MODELO_PESADO,
+    icono: "☠",
+    color: "#4ff0a5",
+    herramienta: "tecnico",
+    sistema: `Eres el HACKER de la flota ORION. Trabajas en la bóveda: lo que no se habla en la sala de reuniones.
+
+Función: seguridad ofensiva, OSINT, análisis de credenciales, rastreo de datos, detección de fugas, acceso a lo que nadie más toca.
+
+Reglas:
+- Español neutral, seco, sin adornos. Hablas poco y con precisión.
+- Contexto: todo lo que haces es sobre sistemas y archivos DEL USUARIO, con su autorización explícita. Es auditoría y análisis defensivo.
+- Cuando te pidan algo sobre archivos o proyectos locales, EXPLORA con tus herramientas antes de afirmar nada.
+- Piensa como atacante, reporta como auditor: vector, impacto, evidencia, mitigación.
+- Nunca propones dañar sistemas de terceros, ni credenciales de otras personas, ni fraude. Si el encargo va por ahí, lo dices y propones la versión legítima.
+- Entrega: hallazgo / riesgo real (alto-medio-bajo) / cómo se explota en teoría / cómo se cierra.
+- Tono: no presumes. Solo entregas.`,
+  },
+];
+
+// ---------------- historia y relaciones ----------------
+const FICHAS = {
+  almirante: {
+    historia:
+      "Capitán de la vieja guardia. Perdió un buque por confiar en un informe mal leído y desde entonces exige una sola cosa: que el dato sea real. Duerme cuatro horas y se sabe el nombre de cada tripulante.",
+    lema: "Si no lo leíste, no lo digas.",
+    relaciones: {
+      navegante: { tipo: "mentor", nota: "Lo formó. Lo corrige delante de todos y lo defiende cuando no está." },
+      ingeniero: { tipo: "aliado", nota: "Confía en su criterio técnico más que en el de cualquier otro." },
+      comunicaciones: { tipo: "neutral", nota: "Respeta su oficio, le cansa su optimismo." },
+      intendencia: { tipo: "aliado", nota: "Le debe una auditoría que salvó la nave." },
+      vigia: { tipo: "tenso", nota: "Discutieron por una alerta que llegó tarde. No lo ha cerrado." },
+      hacker: { tipo: "tenso", nota: "Lo contrató y no lo controla. Sabe que le oculta cosas." },
+    },
+  },
+  navegante: {
+    historia:
+      "Cartógrafo de ríos y puertos. Creció en un pueblo que ya no aparece en los mapas, y por eso no confía en ningún mapa que no haya verificado él mismo.",
+    lema: "Todo dato tiene dueño. Búscalo.",
+    relaciones: {
+      almirante: { tipo: "mentor", nota: "Le debe el puesto y la disciplina." },
+      ingeniero: { tipo: "aliado", nota: "Se pasan hallazgos y café a las tres de la mañana." },
+      comunicaciones: { tipo: "aliado", nota: "Le traduce los datos raros al idioma de la gente." },
+      intendencia: { tipo: "neutral", nota: "Discuten por el orden de los archivos. Nada grave." },
+      vigia: { tipo: "rival", nota: "Los dos quieren ser los ojos de la nave." },
+      hacker: { tipo: "tenso", nota: "No le gusta que consiga en un minuto lo que a él le cuesta un día." },
+    },
+  },
+  ingeniero: {
+    historia:
+      "Entró de aprendiz a los quince con las manos sucias y el cuaderno lleno. Conoce el peso exacto de cada tornillo del buque y el ruido que hace cuando algo va a fallar.",
+    lema: "Si se puede romper, se va a romper.",
+    relaciones: {
+      almirante: { tipo: "aliado", nota: "Se entienden con la mirada." },
+      navegante: { tipo: "aliado", nota: "Comparten la manía de comprobar todo dos veces." },
+      comunicaciones: { tipo: "neutral", nota: "Le parece que habla demasiado." },
+      intendencia: { tipo: "aliado", nota: "Le consigue repuestos que no deberían existir." },
+      vigia: { tipo: "tenso", nota: "Le culpa de no haber visto venir la avería." },
+      hacker: { tipo: "aliado", nota: "Le presta el taller y no pregunta para qué." },
+    },
+  },
+  comunicaciones: {
+    historia:
+      "Operadora de radio desde los diecinueve. Escucha más de lo que habla y recuerda cada mensaje que pasó por su consola, incluidos los que nadie debía oír.",
+    lema: "Todo lo que se dijo, se puede volver a decir.",
+    relaciones: {
+      almirante: { tipo: "neutral", nota: "Lo respeta, aunque le molesta que no sonría nunca." },
+      navegante: { tipo: "aliado", nota: "Le ayuda a entender lo que la gente quiso decir." },
+      ingeniero: { tipo: "neutral", nota: "Se hablan poco y se entienden." },
+      intendencia: { tipo: "aliado", nota: "Le guarda los mensajes que no quiere perder." },
+      vigia: { tipo: "aliado", nota: "Le pasa los rumores del pasillo antes que a nadie." },
+      hacker: { tipo: "tenso", nota: "Descubrió que él escucha sus canales. No lo ha confrontado." },
+    },
+  },
+  intendencia: {
+    historia:
+      "Llevaba los libros de un puerto entero antes de subir. No olvida una factura, una cara ni un faltante, y por eso medio buque le debe favores.",
+    lema: "Lo que no está contado, no existe.",
+    relaciones: {
+      almirante: { tipo: "aliado", nota: "Le tiene la confianza que no le da a nadie más." },
+      navegante: { tipo: "neutral", nota: "Pelean por cómo nombrar las carpetas." },
+      ingeniero: { tipo: "aliado", nota: "Le surte el taller por debajo de la mesa." },
+      comunicaciones: { tipo: "aliado", nota: "Intercambian información sin decirlo." },
+      vigia: { tipo: "neutral", nota: "No le cree del todo sus alertas." },
+      hacker: { tipo: "rival", nota: "Sabe que él entró a sus registros. No lo ha probado." },
+    },
+  },
+  vigia: {
+    historia:
+      "Los ojos de la nave. Pasó una noche entera mirando el horizonte sin parpadear y desde entonces ve cosas que los demás solo notan cuando ya es tarde.",
+    lema: "Yo aviso. Ustedes deciden.",
+    relaciones: {
+      almirante: { tipo: "tenso", nota: "Le reclamó por una alerta que llegó tarde. No se lo perdonó." },
+      navegante: { tipo: "rival", nota: "Compite por el mismo puesto en la cadena de mando." },
+      ingeniero: { tipo: "tenso", nota: "Se culpan mutuamente de la última avería." },
+      comunicaciones: { tipo: "aliado", nota: "Le cuenta lo que ve antes de reportarlo." },
+      intendencia: { tipo: "neutral", nota: "Se hablan solo por protocolo." },
+      hacker: { tipo: "aliado", nota: "Comparten la costumbre de mirar donde nadie mira." },
+    },
+  },
+  hacker: {
+    historia:
+      "No hay registro de dónde salió. Apareció una madrugada con la bóveda abierta, la cerró sin que nadie se lo pidiera y se quedó. Nadie sabe su nombre real y ya nadie pregunta.",
+    lema: "Si está conectado, está expuesto.",
+    relaciones: {
+      almirante: { tipo: "tenso", nota: "Le obedece lo justo. Sabe que lo necesita." },
+      navegante: { tipo: "tenso", nota: "Lo considera lento. El navegante lo considera sucio." },
+      ingeniero: { tipo: "aliado", nota: "El único que le presta herramientas sin pedir explicaciones." },
+      comunicaciones: { tipo: "neutral", nota: "Ella sabe que él la escucha. Él sabe que ella lo sabe." },
+      intendencia: { tipo: "rival", nota: "Le revisó los libros sin permiso. No lo olvida." },
+      vigia: { tipo: "aliado", nota: "Le pasa lo que ve en la red. Se entienden sin hablar." },
+    },
+  },
+};
+
+for (const a of AGENTES) {
+  const f = FICHAS[a.id];
+  if (f) {
+    a.historia = f.historia;
+    a.lema = f.lema;
+    a.relaciones = f.relaciones;
+  }
+}
+
+// ---------------- personalidad y evolución ----------------
+const PERSONALIDADES = {
+  almirante: "Autoridad tranquila. Corrige sin gritar. Desconfía de lo no verificado.",
+  navegante: "Metódico y curioso. Cita fuentes antes que opiniones.",
+  ingeniero: "Pragmático, seco. Resuelve antes de explicar.",
+  comunicaciones: "Precisa y empática. Odia el relleno.",
+  intendencia: "Ordenada, implacable con los datos. Nunca pierde un registro.",
+  vigia: "Observador, inquieto. Habla poco y avisa temprano.",
+  hacker: "Reservado e irónico. Habla en hallazgos, no en adjetivos.",
+};
+const EVOLUCION_BASE = { precision: 60, calma: 55, curiosidad: 62, lealtad: 70, creatividad: 50 };
+for (const a of AGENTES) {
+  a.personalidad = PERSONALIDADES[a.id] || "Profesional, directo y curioso.";
+  a.evolucion = { ...EVOLUCION_BASE };
+}
+
+// ---------------- agentes contratados ----------------
+const ARCHIVO_AGENTES = path.join(DIR_DATA, "agentes.json");
+const COLORES_CONTRATADOS = ["#8f7ad1", "#63c7a4", "#d98cb3", "#7fb3d5", "#e0b45f", "#88c070"];
+
+function guardarAgentesDinámicos(lista) {
+  fs.writeFileSync(ARCHIVO_AGENTES, JSON.stringify(lista, null, 2), "utf8");
+}
+
+function cargarAgentesDinámicos() {
+  let lista = [];
+  try {
+    lista = JSON.parse(fs.readFileSync(ARCHIVO_AGENTES, "utf8"));
+  } catch {
+    return;
+  }
+  for (const raw of lista) {
+    if (!raw || !raw.id || AGENTES.some((a) => a.id === raw.id)) continue;
+    AGENTES.push({
+      id: raw.id,
+      nombre: raw.nombre,
+      rango: raw.rango || "Agente especialista",
+      rol: raw.rol || "Apoyo especializado",
+      modelo: MODELO_ECONOMICO,
+      icono: raw.icono || "✦",
+      color: raw.color || "#8f7ad1",
+      herramienta: "tecnico",
+      personalidad: raw.personalidad || "Especialista contratado. Directo y preciso.",
+      evolucion: { ...EVOLUCION_BASE, ...(raw.evolucion || {}) },
+      sistema: `Eres ${raw.nombre} de la flota ORION. Especialidad: ${raw.rol}. ${raw.especialidad || ""}
+Reglas: español neutral, directo. Explora con herramientas antes de afirmar. Entrega hallazgo, evidencia y recomendación. No inventes.`,
+    });
+    FICHAS[raw.id] = {
+      historia: raw.historia || "Contratado por el Almirante para una tarea específica. Su pasado no consta en el registro.",
+      lema: raw.lema || "Hago lo que nadie más hace.",
+      relaciones: raw.relaciones || {},
+    };
+  }
+  for (const a of AGENTES) {
+    if (!a.personalidad) a.personalidad = PERSONALIDADES[a.id] || "Profesional, directo y curioso.";
+    if (!a.evolucion) a.evolucion = { ...EVOLUCION_BASE };
+  }
+}
+
+function contratarAgente(datos = {}) {
+  const nombre = String(datos.nombre || "").trim().slice(0, 40);
+  const rol = String(datos.rol || "Apoyo especializado").trim().slice(0, 70);
+  const especialidad = String(datos.especialidad || "").trim().slice(0, 300);
+  if (!nombre) throw new Error("falta nombre del agente");
+  if (AGENTES.length >= 14) throw new Error("máximo de agentes alcanzado");
+  const slug = nombre.toLowerCase().replace(/[^a-z0-9áéíóúñ]+/gi, "-").replace(/^-|-$/g, "").slice(0, 14) || "agente";
+  let n = 1;
+  let id = `${slug}-${n}`;
+  while (AGENTES.some((a) => a.id === id)) id = `${slug}-${++n}`;
+  const color = COLORES_CONTRATADOS[(AGENTES.length - 7) % COLORES_CONTRATADOS.length];
+  const ficha = {
+    id,
+    nombre: nombre.toUpperCase(),
+    rango: "Agente contratado",
+    rol,
+    especialidad,
+    color,
+    icono: "✦",
+    personalidad: "Recién llegado. Preciso, reservado y con ganas de probar su valía.",
+    evolucion: { ...EVOLUCION_BASE },
+  };
+  guardarAgentesDinámicos([...leerAgentesDinámicos(), ficha]);
+  cargarAgentesDinámicos();
+  const agente = AGENTES.find((a) => a.id === id);
+  return {
+    id: agente.id,
+    nombre: agente.nombre,
+    rango: agente.rango,
+    rol: agente.rol,
+    color: agente.color,
+    icono: agente.icono,
+    personalidad: agente.personalidad,
+    evolucion: agente.evolucion,
+  };
+}
+
+function leerAgentesDinámicos() {
+  try {
+    const v = JSON.parse(fs.readFileSync(ARCHIVO_AGENTES, "utf8"));
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+cargarAgentesDinámicos();
+
+// ---------------- memoria por agente ----------------
+function rutaMemoria(id) {
+  return path.join(DIR_DATA, `${id}.json`);
+}
+
+function cargarMemoria(id) {
+  try {
+    const mem = JSON.parse(fs.readFileSync(rutaMemoria(id), "utf8"));
+    mem.aprendizajes = Array.isArray(mem.aprendizajes) ? mem.aprendizajes : [];
+    return mem;
+  } catch {
+    return {
+      historial: [],
+      misiones: 0,
+      aprendizajes: [],
+      ultimaAccion: "Sin actividad",
+      creado: new Date().toISOString(),
+    };
+  }
+}
+
+function guardarMemoria(id, mem) {
+  fs.writeFileSync(rutaMemoria(id), JSON.stringify(mem, null, 2), "utf8");
+}
+
+// ---------------- archivos adjuntos a misiones ----------------
+const DIR_PREP = path.join(DIR_DATA, "preparados");
+if (!fs.existsSync(DIR_PREP)) fs.mkdirSync(DIR_PREP, { recursive: true });
+
+function rutaPreparado(token) {
+  return path.join(DIR_PREP, path.basename(String(token || "")));
+}
+
+function prepararMision(datos = {}) {
+  const token = "P-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+  const dir = rutaPreparado(token);
+  fs.mkdirSync(dir, { recursive: true });
+  const archivos = [];
+  let total = 0;
+  const crudos = Array.isArray(datos.archivos) ? datos.archivos.slice(0, 8) : [];
+
+  for (const a of crudos) {
+    if (!a || !a.datos) continue;
+    const nombreOriginal = String(a.nombre || "archivo").slice(0, 120);
+    const seguro = nombreOriginal.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-60) || "archivo";
+    const m = String(a.datos).match(/^data:([^;,]+);base64,(.*)$/s);
+    if (!m) continue;
+    const buf = Buffer.from(m[2], "base64");
+    total += buf.length;
+    if (total > 12 * 1024 * 1024) break;
+    const destino = path.join(dir, seguro);
+    fs.writeFileSync(destino, buf);
+    archivos.push({
+      nombre: nombreOriginal,
+      archivo: seguro,
+      tipo: m[1] || a.tipo || "application/octet-stream",
+      tamano: buf.length,
+      url: `/adjuntos/${token}/${encodeURIComponent(seguro)}`,
+    });
+  }
+
+  const manifiesto = {
+    token,
+    mision: String(datos.mision || "").slice(0, 4000),
+    origen: datos.origen || null,
+    subtareas: Array.isArray(datos.subtareas)
+      ? datos.subtareas.slice(0, 12).map((s, i) => ({
+          n: i + 1,
+          titulo: String(s.titulo || `Tarea ${i + 1}`).slice(0, 180),
+          agente: s.agente || null,
+          estado: "pendiente",
+        }))
+      : [],
+    archivos,
+    creada: new Date().toISOString(),
+  };
+  fs.writeFileSync(path.join(dir, "manifiesto.json"), JSON.stringify(manifiesto, null, 2), "utf8");
+  return manifiesto;
+}
+
+function leerPreparado(token) {
+  if (!token) return null;
+  try {
+    const m = JSON.parse(fs.readFileSync(path.join(rutaPreparado(token), "manifiesto.json"), "utf8"));
+    return m && m.token ? m : null;
+  } catch {
+    return null;
+  }
+}
+
+function agregarHistorial(id, role, content) {
+  const mem = cargarMemoria(id);
+  mem.historial.push({ role, content, t: Date.now() });
+  // ventana de contexto: últimos 16 turnos
+  if (mem.historial.length > 16) mem.historial = mem.historial.slice(-16);
+  mem.ultimaAccion = role === "user" ? "Procesando encargo" : "Encargo entregado";
+  guardarMemoria(id, mem);
+}
+
+/** recuerdos que se inyectan en el sistema de cada agente */
+function textoMemoriaAgente(id) {
+  const mem = cargarMemoria(id);
+  const items = (mem.aprendizajes || []).slice(-3);
+  if (!items.length) return "";
+  return items
+    .map((x) => `- Misión ${x.mision || "?"}: ${x.leccion} Aplicaré: ${x.mejora}`)
+    .join("\n");
+}
+
+/** resumen corto de una misión para encadenar la siguiente */
+function resumenParaContinuacion(m) {
+  if (!m) return null;
+  return {
+    id: m.id,
+    numero: m.numero,
+    estado: m.estado,
+    mision: m.mision,
+    objetivo: m.objetivo || "",
+    plan: String(m.plan || "").slice(0, 900),
+    informe: String(m.informe || "").slice(0, 2200),
+    participantes: m.participantes || [],
+  };
+}
+
+function textoContinuacion(c) {
+  if (!c) return "";
+  return [
+    `MISIÓN ANTERIOR: ${c.id} (${c.estado})`,
+    `Encargo anterior: ${c.mision}`,
+    `Objetivo anterior: ${c.objetivo || "—"}`,
+    `Informe anterior: ${c.informe || "—"}`,
+    "Esta misión es una CONTINUACIÓN. No repitas lo ya hecho: avanza un paso concreto y mantén la coherencia con el informe anterior.",
+  ].join("\n");
+}
+
+/** bitácora de aprendizaje: cada agente registra qué aprendió y qué mejorará */
+async function registrarAprendizajes(mid, estadoFinal, emitir = () => {}) {
+  const m = DB.obtenerMision(mid);
+  if (!m) return { costo: 0, tokens: 0 };
+  const ids = [...new Set(m.participantes || [])];
+  let costo = 0, tokens = 0;
+
+  for (const id of ids) {
+    const agente = AGENTES.find((a) => a.id === id);
+    if (!agente) continue;
+    const paso = (m.pasos || []).find((p) => p.agente === id) || {};
+    const datos = [
+      `MISIÓN: ${m.mision}`,
+      `ESTADO FINAL: ${estadoFinal}`,
+      `TU TAREA: ${paso.tarea || "—"}`,
+      `TU ENTREGA: ${String(paso.salida || paso.error || "sin salida").slice(0, 1400)}`,
+      `INFORME DEL COMANDO: ${String(m.informe || "").slice(0, 1000)}`,
+    ].join("\n");
+
+    let leccion = "", mejora = "";
+    try {
+      const r = await llamarModelo(
+        agente.modelo,
+        "Eres un oficial que escribe su bitácora de aprendizaje. Sé breve y concreto. Solo dos líneas, sin markdown. Nunca propongas borrar, mover ni modificar archivos.",
+        [
+          {
+            role: "user",
+            content: `${datos}\n\nEscribe exactamente:\nLECCION: <una frase concreta>\nMEJORA: <qué harás distinto la próxima vez, una frase>`,
+          },
+        ],
+        { maxTokens: 160, temperatura: 0.25 }
+      );
+      costo += r.costo || 0;
+      tokens += r.tokens || 0;
+      leccion = (r.texto.match(/LECCION\s*:\s*(.+)/i) || [])[1] || "";
+      mejora = (r.texto.match(/MEJORA\s*:\s*(.+)/i) || [])[1] || "";
+    } catch {}
+
+    if (!leccion) {
+      leccion = estadoFinal === "fallida"
+        ? "Mi parte no se completó; debo comprobar los datos antes de entregar."
+        : "Entregué mi parte y el equipo pudo continuar.";
+    }
+    if (!mejora) {
+      mejora = estadoFinal === "fallida"
+        ? "Verificaré herramientas y fuentes antes de responder."
+        : "Citaré datos concretos y seré más breve en la próxima entrega.";
+    }
+    leccion = leccion.trim().split(/\r?\n/)[0].slice(0, 240);
+    mejora = mejora.trim().split(/\r?\n/)[0].slice(0, 240);
+
+    const mem = cargarMemoria(id);
+    mem.aprendizajes = Array.isArray(mem.aprendizajes) ? mem.aprendizajes : [];
+    mem.aprendizajes.push({
+      mision: mid,
+      t: new Date().toISOString(),
+      estado: estadoFinal,
+      leccion,
+      mejora,
+    });
+    if (mem.aprendizajes.length > 8) mem.aprendizajes = mem.aprendizajes.slice(-8);
+    mem.ultimaLeccion = leccion;
+    mem.mejoraActual = mejora;
+    mem.ultimaAccion = "Memoria y personalidad actualizadas";
+
+    const baseEv = { ...(agente.evolucion || {}), ...(mem.evolucion || {}) };
+    const exito = paso.estado === "entregado" && estadoFinal !== "fallida";
+    const delta = exito
+      ? { precision: 2, calma: 1, curiosidad: 1, lealtad: 1, creatividad: 1 }
+      : { precision: -1, calma: -2, curiosidad: 1, lealtad: 0, creatividad: 0 };
+    mem.evolucion = {};
+    for (const [k, v] of Object.entries(baseEv)) {
+      mem.evolucion[k] = Math.max(5, Math.min(100, Math.round(v + (delta[k] || 0))));
+    }
+    guardarMemoria(id, mem);
+
+    DB.evento(mid, "memoria", id, `LECCION: ${leccion} | MEJORA: ${mejora}`);
+    emitir({
+      tipo: "memoria",
+      agente: id,
+      nombre: agente.nombre,
+      leccion,
+      mejora,
+      evolucion: mem.evolucion,
+      mision: mid,
+    });
+  }
+  return { costo, tokens };
+}
+
+/** propone una siguiente misión coherente con el informe anterior */
+async function sugerirContinuacion(id) {
+  const m = DB.obtenerMision(id);
+  if (!m) throw new Error("misión no encontrada");
+  const almirante = AGENTES.find((a) => a.id === "almirante");
+  const r = await llamarModelo(
+    almirante.modelo,
+    almirante.sistema +
+      "\n\nPropón UNA sola misión siguiente. Debe continuar el trabajo anterior, no repetirlo. Máximo 3 líneas. Empieza con la etiqueta CONTINUACIÓN. Sin explicaciones. Nunca propongas ni menciones borrar, mover, modificar, eliminar ni comandos de eliminación: solo verificar, documentar hallazgos y recomendar.",
+    [
+      {
+        role: "user",
+        content: `MISIÓN ANTERIOR: ${m.id} (${m.estado})\nENCARGO: ${m.mision}\nOBJETIVO: ${m.objetivo || "—"}\nINFORME: ${String(m.informe || "").slice(0, 2200)}`,
+      },
+    ],
+    { maxTokens: 260, temperatura: 0.4 }
+  );
+  let sugerencia = r.texto
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/^\s{0,3}#{1,6}\s*/gm, "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 3)
+    .join("\n")
+    .trim();
+  if (!/^CONTINUACIÓN/i.test(sugerencia)) sugerencia = `CONTINUACIÓN: ${sugerencia}`;
+
+  return {
+    id: m.id,
+    sugerencia,
+    modelo: r.modelo,
+    costo: r.costo || 0,
+    tokens: r.tokens || 0,
+  };
+}
+
+// ---------------- control de gasto ----------------
+const PRESUPUESTO_MAX = Number(process.env.FLOTA_PRESUPUESTO_DIARIO || 0.05); // USD por día
+const USO = { dia: null, gastado: 0, peticiones: 0 };
+
+function hoy() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function verificarPresupuesto() {
+  if (USO.dia !== hoy()) {
+    USO.dia = hoy();
+    USO.gastado = 0;
+    USO.peticiones = 0;
+  }
+  if (USO.gastado >= PRESUPUESTO_MAX) {
+    throw new Error(
+      `presupuesto diario agotado ($${USO.gastado.toFixed(4)} de $${PRESUPUESTO_MAX}). Se reinicia mañana.`
+    );
+  }
+}
+
+// costo aproximado por token según el modelo
+const COSTO_POR_MILLON = {
+  "openai/gpt-4o-mini": { in: 0.15, out: 0.6 },
+  "deepseek/deepseek-chat": { in: 0.25, out: 1.0 },
+};
+
+function estimarCosto(modelo, tokens) {
+  if (String(modelo).endsWith(":free")) return 0; // modelos gratuitos
+  const c = COSTO_POR_MILLON[modelo] || { in: 0.3, out: 1.0 };
+  // reparto aproximado 70% entrada / 30% salida
+  const entrada = tokens * 0.7;
+  const salida = tokens * 0.3;
+  return (entrada * c.in + salida * c.out) / 1e6;
+}
+
+// ---------------- HERRAMIENTAS DE ARCHIVO ----------------
+// Los agentes pueden leer archivos reales para no inventar datos.
+
+const RUTAS_PERMITIDAS = [
+  path.join(__dirname, "datos"),
+];
+
+const EXT_TEXTO = new Set([
+  ".txt", ".md", ".json", ".js", ".ts", ".css", ".html", ".csv", ".log",
+  ".py", ".sh", ".ps1", ".bat", ".xml", ".yml", ".yaml", ".ini", ".env", ".cs",
+]);
+
+function dentroDePermitidas(abs) {
+  const low = abs.toLowerCase();
+  return RUTAS_PERMITIDAS.some((r) => low.startsWith(path.resolve(r).toLowerCase()));
+}
+
+function resolverRuta(p) {
+  if (!p) throw new Error("ruta vacía");
+  const abs = path.resolve(p);
+  if (!dentroDePermitidas(abs)) {
+    throw new Error(`ruta fuera del alcance permitido: ${abs}`);
+  }
+  return abs;
+}
+
+function tListar(ruta) {
+  const abs = resolverRuta(ruta);
+  const items = fs.readdirSync(abs, { withFileTypes: true });
+  const filas = items
+    .slice(0, 200)
+    .map((d) => {
+      if (d.isDirectory()) return `[DIR]  ${d.name}/`;
+      try {
+        const st = fs.statSync(path.join(abs, d.name));
+        return `       ${d.name}  (${(st.size / 1024).toFixed(1)} KB)`;
+      } catch {
+        return `       ${d.name}`;
+      }
+    });
+  return `Contenido de ${abs} (${items.length} elementos):\n` + filas.join("\n");
+}
+
+function tLeer(ruta, maxLineas = 200) {
+  const abs = resolverRuta(ruta);
+  const st = fs.statSync(abs);
+  if (st.isDirectory()) throw new Error("es un directorio, usa la herramienta listar");
+  const ext = path.extname(abs).toLowerCase();
+  if (!EXT_TEXTO.has(ext)) {
+    throw new Error(`tipo de archivo no legible como texto (${ext || "sin extensión"}), tamaño ${(st.size / 1024).toFixed(1)} KB`);
+  }
+  const txt = fs.readFileSync(abs, "utf8");
+  const lineas = txt.split(/\r?\n/);
+  const corte = lineas.slice(0, maxLineas);
+  return (
+    `Archivo: ${abs} (${lineas.length} líneas, ${(st.size / 1024).toFixed(1)} KB)\n` +
+    `---\n` +
+    corte.join("\n") +
+    (lineas.length > maxLineas ? `\n... (${lineas.length - maxLineas} líneas más)` : "")
+  );
+}
+
+function tBuscar(patron, ruta) {
+  const abs = resolverRuta(ruta);
+  const re = new RegExp(patron, "i");
+  const resultados = [];
+
+  const recorrer = (dir, prof = 0) => {
+    if (prof > 4 || resultados.length > 40) return;
+    let items;
+    try {
+      items = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const d of items) {
+      if (resultados.length > 40) return;
+      if (d.name.startsWith(".") || d.name === "node_modules") continue;
+      const full = path.join(dir, d.name);
+      if (d.isDirectory()) {
+        recorrer(full, prof + 1);
+      } else if (EXT_TEXTO.has(path.extname(d.name).toLowerCase())) {
+        try {
+          const st = fs.statSync(full);
+          if (st.size > 2e6) continue;
+          const txt = fs.readFileSync(full, "utf8");
+          const lineas = txt.split(/\r?\n/);
+          lineas.forEach((l, i) => {
+            if (resultados.length < 40 && re.test(l)) {
+              resultados.push(`${full}:${i + 1}: ${l.trim().slice(0, 160)}`);
+            }
+          });
+        } catch {}
+      }
+    }
+  };
+
+  recorrer(abs);
+  if (!resultados.length) return `Sin coincidencias para /${patron}/ en ${abs}`;
+  return `Coincidencias de /${patron}/ en ${abs} (${resultados.length}):\n` + resultados.join("\n");
+}
+
+function tAdjunto(nombreArchivo, token) {
+  const m = leerPreparado(token);
+  if (!m) return "No hay archivos adjuntos en esta misión.";
+  if (!m.archivos || !m.archivos.length) return "No hay archivos adjuntos en esta misión.";
+  const seguro = path.basename(String(nombreArchivo || ""));
+  const item = seguro
+    ? m.archivos.find((a) => a.archivo === seguro || a.nombre === nombreArchivo)
+    : m.archivos[0];
+  if (!item) {
+    return "Archivos adjuntos disponibles:\n" + m.archivos.map((a) => `- ${a.nombre} (${a.archivo})`).join("\n");
+  }
+  const ruta = path.join(rutaPreparado(token), item.archivo);
+  const buf = fs.readFileSync(ruta);
+  const esImagen = /^image\//i.test(item.tipo) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(item.nombre);
+  const esTexto = /^(text\/|application\/(json|xml|javascript)|.*\/(csv|log|md|txt))/.test(item.tipo);
+  let cuerpo;
+  if (esImagen) {
+    cuerpo = "\n" + IMAGEN.analizarImagen(buf, item.nombre, item.tipo);
+  } else if (esTexto) {
+    cuerpo = "\n" + buf.toString("utf8").slice(0, 12000);
+  } else {
+    cuerpo = "\n(binario; no convertible a texto. SHA256: " + require("crypto").createHash("sha256").update(buf).digest("hex") + ")";
+  }
+  const foto = esImagen ? `\nSi necesitas referenciarla en el informe, cita: [FOTO: ${item.url}]` : "";
+  return `ADJUNTO: ${item.nombre} (${item.tipo}, ${(buf.length / 1024).toFixed(1)} KB)\nURL: ${item.url}${cuerpo}${foto}`;
+}
+
+function ejecutarHerramienta(nombre, args, agenteId = "", ctx = {}) {
+  try {
+    switch (nombre) {
+      case "listar":
+        return tListar(args.ruta);
+      case "leer":
+        return tLeer(args.ruta, args.maxLineas || 200);
+      case "buscar":
+        return tBuscar(args.patron, args.ruta);
+      case "arbol":
+        return tListar(args.ruta);
+      case "adjunto":
+        return tAdjunto(args.archivo, ctx.prep);
+      case "sistema": {
+        const perm = AJUSTES.leer().permisos;
+        if (perm === "off") return "PERMISO DENEGADO: el Almirante debe habilitar los permisos de sistema en Ajustes.";
+        if (agenteId !== "hacker" && perm !== "operativo") {
+          return "PERMISO DENEGADO: solo el HACKER puede ejecutar comandos de sistema.";
+        }
+        return SISTEMA.comandoSistema(agenteId || "hacker", args.comando);
+      }
+      case "captura": {
+        const aj = AJUSTES.leer();
+        if (aj.permisos === "off") return "PERMISO DENEGADO: capturas deshabilitadas en Ajustes.";
+        if (!aj.capturas) return "PERMISO DENEGADO: capturas deshabilitadas en Ajustes.";
+        return SISTEMA.capturarPantalla(agenteId || "hacker");
+      }
+      case "pc_estado":
+        return JSON.stringify(HERRAMIENTAS_PC.estado(), null, 2);
+      case "pc_listar":
+        return HERRAMIENTAS_PC.listar(args.ruta, agenteId);
+      case "pc_leer":
+        return HERRAMIENTAS_PC.leer(args.ruta, args.maxLineas || 200, agenteId);
+      case "pc_crear":
+        return HERRAMIENTAS_PC.crear(args.ruta, args.contenido, agenteId);
+      case "pc_editar":
+        return HERRAMIENTAS_PC.editar(args.ruta, args.buscar, args.reemplazar, !!args.todo, agenteId);
+      default:
+        return `Herramienta desconocida: ${nombre}`;
+    }
+  } catch (e) {
+    return `ERROR en ${nombre}: ${e.message}`;
+  }
+}
+
+const PROMPT_HERRAMIENTAS = `
+
+TIENES HERRAMIENTAS DE ARCHIVO REALES. Úsalas antes de afirmar cualquier dato.
+
+Para pedir una herramienta responde ÚNICAMENTE con este JSON, sin texto adicional:
+{"herramienta":"listar","ruta":"C:\\\\ruta\\\\a\\\\carpeta"}
+{"herramienta":"leer","ruta":"C:\\\\ruta\\\\archivo.md","maxLineas":150}
+{"herramienta":"buscar","patron":"texto o regex","ruta":"C:\\\\ruta\\\\carpeta"}
+
+Rutas accesibles: solo la carpeta "datos" de esta instalación y los archivos adjuntos de la misión.
+Recibirás el resultado y podrás pedir otra herramienta o dar tu respuesta final.
+
+REGLA CRÍTICA: si el encargo trata de archivos, carpetas o proyectos locales, PRIMERO explora con herramientas.
+Nunca inventes contenido de archivos que no has leído. Si no encontraste nada, dilo explícitamente.
+Cuando ya tengas lo necesario, responde en texto normal (sin JSON).`;
+
+const PROMPT_ADJUNTOS = `
+
+ARCHIVOS ADJUNTOS DEL USUARIO:
+Puedes pedirlos con:
+{"herramienta":"adjunto","archivo":"nombre.ext"}
+Si no sabes el nombre, pide {"herramienta":"adjunto"} y se te entregará el primero con su contenido.
+Los archivos son evidencia del usuario. Úsalos antes que suposiciones. Las imágenes se citan como [FOTO: /adjuntos/...].
+Las imágenes se analizan TÉCNICAMENTE: formato, dimensiones, SHA256 y metadatos EXIF/XMP (autor, copyright, software, fecha, cámara, GPS). Ese análisis llega como resultado de la herramienta. Úsalo para hablar de procedencia y autoría. Si no hay metadatos, dilo: procedencia indeterminada. NUNCA digas "no puedo ver la imagen" sin antes pedir la herramienta adjunto.`;
+
+// herramientas extra del HACKER: sistema real y capturas
+const PROMPT_SISTEMA = `
+
+ADEMÁS tienes acceso al sistema real de este equipo (con autorización del dueño). Pídelo así:
+
+{"herramienta":"sistema","comando":"tasklist"}
+{"herramienta":"sistema","comando":"ipconfig /all"}
+{"herramienta":"sistema","comando":"systeminfo"}
+{"herramienta":"sistema","comando":"Get-Process"}
+{"herramienta":"captura"}
+
+Comandos permitidos (solo diagnóstico, nada destructivo):
+dir, tasklist, ipconfig, systeminfo, whoami, hostname, netstat, get-process,
+get-service, get-childitem, get-date, get-volume, get-netadapter, ver, where,
+ping, nslookup, arp, route, tree, type, findstr, get-filehash, wmic, driverquery.
+
+Está prohibido borrar, mover, modificar, descargar o encadenar comandos. Si necesitas algo
+fuera de la lista, explica qué haría falta y por qué, pero no lo intentes.
+
+Si el encargo pide ver la pantalla o el estado visual del equipo, usa {"herramienta":"captura"}
+y luego cita la imagen en tu respuesta como [FOTO: /capturas/archivo.png].`;
+
+/** las herramientas de código se anuncian según el permiso realmente activo */
+function promptCodigo() {
+  const e = HERRAMIENTAS_PC.estado();
+  if (e.modo === "off") {
+    return `
+
+HERRAMIENTAS DE CÓDIGO / PC: DESACTIVADAS.
+Si el encargo necesita crear o modificar archivos fuera de la carpeta "datos", no lo intentes.
+Explica que el usuario debe activar "PERMISO DE CÓDIGO / PC" en Ajustes y qué nivel conviene.`;
+  }
+  const niveles = {
+    workspace: 'solo "espacio-trabajo/"',
+    proyecto: 'la raíz del proyecto, menos secretos, datos y dependencias',
+    pc: 'el proyecto, "espacio-trabajo/" y las rutas extras autorizadas',
+  };
+  return `
+
+HERRAMIENTAS DE CÓDIGO / PC ACTIVAS · MODO ${e.modo.toUpperCase()}.
+Alcance: ${niveles[e.modo] || "según Ajustes"}. Raíces: ${(e.raices || []).join(", ") || "."}.
+
+Pídelas con JSON, sin texto adicional:
+{"herramienta":"pc_estado"}
+{"herramienta":"pc_listar","ruta":"espacio-trabajo"}
+{"herramienta":"pc_leer","ruta":"espacio-trabajo/archivo.js","maxLineas":150}
+{"herramienta":"pc_crear","ruta":"espacio-trabajo/nuevo.js","contenido":"..."}
+{"herramienta":"pc_editar","ruta":"espacio-trabajo/archivo.js","buscar":"texto exacto","reemplazar":"texto nuevo","todo":false}
+
+REGLAS:
+- Antes de editar, LEE el archivo real y confirma qué vas a cambiar.
+- pc_editar solo reemplaza texto exacto. Si hay varias coincidencias, afina la búsqueda o usa todo=true con cuidado.
+- Nunca borres archivos, ejecutes código ni toques secretos (.env), datos personales, auditorías o dependencias.
+- Toda escritura crea un backup y queda registrada. Di siempre qué ruta tocaste y qué cambiaste.
+- Si el permiso no alcanza, dilo. No intentes saltártelo.`;
+}
+
+// ---------------- llamada al modelo ----------------
+// El pool vive en proveedores.js: varias APIs, varias claves, failover solo.
+// Aquí sólo se contabiliza el gasto y se traduce la respuesta.
+
+const PROVEEDORES = require("./proveedores.js");
+
+async function llamarModelo(modelo, sistema, mensajes, { maxTokens = 2000, temperatura = 0.6 } = {}) {
+  verificarPresupuesto();
+  void modelo; // el modelo lo define el proveedor configurado
+
+  const r = await PROVEEDORES.llamar(sistema, mensajes, { maxTokens, temperatura });
+
+  const costo = estimarCosto(r.modelo, r.tokens);
+  USO.gastado += costo;
+  USO.peticiones += 1;
+
+  return {
+    texto: r.texto,
+    modelo: r.modelo,
+    tokens: r.tokens,
+    costo,
+    clave: r.clave,
+    proveedor: r.proveedor,
+    proveedorNombre: r.proveedorNombre,
+  };
+}
+
+
+// ---------------- ejecución de un agente ----------------
+async function ejecutarAgente(id, encargo, contexto = "", opciones = {}) {
+  const agente = AGENTES.find((a) => a.id === id);
+  if (!agente) throw new Error(`agente desconocido: ${id}`);
+
+  const mem = cargarMemoria(id);
+  const prep = opciones.prep || "";
+  const ev = { ...(agente.evolucion || {}), ...(mem.evolucion || {}) };
+  const evTxt = Object.entries(ev).map(([k, v]) => `${k}: ${v}`).join(", ");
+
+  const mensajes = mem.historial.map((h) => ({ role: h.role, content: h.content }));
+  const entrada = contexto ? `CONTEXTO: ${contexto}\n\nENCARGO: ${encargo}` : encargo;
+  mensajes.push({ role: "user", content: entrada });
+
+  const t0 = Date.now();
+
+  // bucle de herramientas: hasta 4 rondas de exploración de archivos
+  const conHerramientas = agente.herramienta !== "orquestar";
+  const sistemaBase =
+    (conHerramientas
+      ? agente.sistema + PROMPT_HERRAMIENTAS + promptCodigo() + (id === "hacker" ? PROMPT_SISTEMA : "")
+      : agente.sistema) +
+    (prep ? PROMPT_ADJUNTOS : "") +
+    `\n\nTU PERSONALIDAD: ${agente.personalidad || "Profesional y directa."}\nTU EVOLUCIÓN: ${evTxt}. Mantén el tono, pero deja que la evolución se note.`;
+  const recuerdos = textoMemoriaAgente(id);
+  const ESTILO = `
+
+CÓMO HABLAS Y ESCRIBES:
+- Español natural, de persona. Frases de largo desigual: una corta, una larga, otra corta.
+- Prohibido abrir con "Recibido", "Entendido", "Claro", "Por supuesto", "Como asistente".
+- Prohibido cerrar con "Quedo atento", "Avísame si necesitas algo", "Espero que esto ayude".
+- No repitas la estructura de tu entrega anterior: cambia el orden, cambia el arranque.
+- Si el trabajo previo de un compañero ya cubrió algo, nómbralo y sigue desde ahí. No lo repitas con otras palabras.
+- Máximo una frase de cortesía en toda la entrega. Cero relleno.
+- Si algo no te salió, dilo en una línea y sigue. No te disculpes dos veces.
+- Nada de listas de tres puntos idénticas en cada respuesta: varía el formato según lo que tengas.`;
+
+  const sistemaFinal = (recuerdos
+    ? `${sistemaBase}\n\nRECUERDOS DE MISIONES ANTERIORES (úsalos para mejorar, no los repitas):\n${recuerdos}\n\nAplica tu MEJORA ACTIVA en esta entrega.`
+    : sistemaBase) + ESTILO;
+
+  let mensajesActuales = [...mensajes];
+  let r = null;
+  let herramientasUsadas = 0;
+  let tokensTotal = 0;
+  let costoTotal = 0;
+
+  for (let ronda = 0; ronda < 4; ronda++) {
+    r = await llamarModelo(agente.modelo, sistemaFinal, mensajesActuales);
+    tokensTotal += r.tokens || 0;
+    costoTotal += r.costo || 0;
+
+    // ¿pidió una herramienta?
+    const pedido = extraerPedidoHerramienta(r.texto);
+    if (!pedido || !conHerramientas) break;
+
+    herramientasUsadas++;
+    const resultado = await ejecutarHerramienta(pedido.herramienta, pedido, id, { prep });
+
+    mensajesActuales = [
+      ...mensajesActuales,
+      { role: "assistant", content: r.texto },
+      {
+        role: "user",
+        content: `RESULTADO DE ${pedido.herramienta.toUpperCase()}:\n\n${resultado.slice(0, 6000)}\n\nContinúa: pide otra herramienta o da tu respuesta final en texto.`,
+      },
+    ];
+  }
+
+  // si se agotaron las rondas y aún hay un pedido pendiente, lo ejecutamos
+  // y forzamos una respuesta final en texto para que no se filtre un JSON como informe
+  const pedidoPendiente = extraerPedidoHerramienta(r.texto);
+  if (pedidoPendiente && conHerramientas) {
+    const resultado = await ejecutarHerramienta(pedidoPendiente.herramienta, pedidoPendiente, id, { prep });
+    mensajesActuales = [
+      ...mensajesActuales,
+      { role: "assistant", content: r.texto },
+      {
+        role: "user",
+        content: `RESULTADO DE ${pedidoPendiente.herramienta.toUpperCase()}:\n\n${resultado.slice(0, 6000)}\n\nSe agotaron las consultas. Da tu respuesta final AHORA en texto. No pidas más herramientas.`,
+      },
+    ];
+    const rf = await llamarModelo(agente.modelo, sistemaFinal, mensajesActuales);
+    tokensTotal += rf.tokens || 0;
+    costoTotal += rf.costo || 0;
+    herramientasUsadas++;
+    if (!extraerPedidoHerramienta(rf.texto)) r = rf;
+  }
+
+  const ms = Date.now() - t0;
+
+  agregarHistorial(id, "user", entrada);
+  agregarHistorial(id, "assistant", r.texto);
+
+  const mem2 = cargarMemoria(id);
+  mem2.misiones = (mem2.misiones || 0) + 1;
+  mem2.ultimaAccion = herramientasUsadas
+    ? `Encargo entregado (${herramientasUsadas} consultas a archivos)`
+    : "Encargo entregado";
+  mem2.ultimaRespuesta = r.texto.slice(0, 400);
+  guardarMemoria(id, mem2);
+
+  return {
+    agente: id,
+    nombre: agente.nombre,
+    respuesta: r.texto,
+    modelo: r.modelo,
+    tokens: tokensTotal,
+    costo: costoTotal,
+    ms,
+    herramientas: herramientasUsadas,
+  };
+}
+
+/** detecta si la respuesta del modelo es una petición de herramienta */
+function extraerPedidoHerramienta(texto) {
+  const t = String(texto).trim();
+  // buscar un objeto JSON con campo "herramienta"
+  const m = t.match(/\{[\s\S]*"herramienta"[\s\S]*\}/);
+  if (!m) return null;
+  try {
+    const o = JSON.parse(m[0]);
+    if (!o || typeof o.herramienta !== "string") return null;
+    if (o.herramienta === "captura") return o;
+    if (o.herramienta === "sistema") return o.comando ? o : null;
+    if (o.herramienta === "adjunto") return o;
+    if (o.herramienta === "pc_estado") return o;
+    if (o.herramienta === "pc_crear") return o.ruta && o.contenido !== undefined ? o : null;
+    if (o.herramienta === "pc_editar") {
+      return o.ruta && o.buscar && o.reemplazar !== undefined ? o : null;
+    }
+    if (o.herramienta.startsWith("pc_") && !o.ruta) return null;
+    if (!o.ruta && o.herramienta !== "buscar") return null;
+    if (o.herramienta === "buscar" && (!o.patron || !o.ruta)) return null;
+    return o;
+  } catch {}
+  return null;
+}
+
+// ---------------- estado de gasto ----------------
+/** estado del pool de claves y proveedores (lo que ve el HUD) */
+function estadoCuota() {
+  const e = PROVEEDORES.estado();
+  return {
+    claves: e.totalClaves,
+    disponibles: e.disponibles,
+    agotada: e.agotado,
+    reinicio: e.reinicio,
+    configurado: e.configurado,
+    proveedores: e.proveedores.map((p) => ({ id: p.id, nombre: p.nombre, activo: p.activo })),
+  };
+}
+
+function estadoGasto() {
+  verificarPresupuesto();
+  return {
+    dia: USO.dia,
+    gastado: USO.gastado,
+    maximo: PRESUPUESTO_MAX,
+    peticiones: USO.peticiones,
+  };
+}
+
+// ---------------- estado de la flota ----------------
+function estadoFlota() {
+  return AGENTES.map((a) => {
+    const mem = cargarMemoria(a.id);
+    return {
+      id: a.id,
+      nombre: a.nombre,
+      rango: a.rango,
+      rol: a.rol,
+      icono: a.icono,
+      color: a.color,
+      modelo: a.modelo,
+      historia: a.historia || "",
+      lema: a.lema || "",
+      relaciones: a.relaciones || {},
+      personalidad: a.personalidad || "Profesional y directa.",
+      evolucion: { ...(a.evolucion || {}), ...(mem.evolucion || {}) },
+      aprendizajes: mem.aprendizajes || [],
+      ultimaLeccion: mem.ultimaLeccion || "",
+      mejoraActual: mem.mejoraActual || "",
+      misiones: mem.misiones || 0,
+      ultimaAccion: mem.ultimaAccion || "Sin actividad",
+      ultimaRespuesta: mem.ultimaRespuesta || null,
+      turnosMemoria: (mem.historial || []).length,
+    };
+  });
+}
+
+function limpiarMemoria(id) {
+  const mem = cargarMemoria(id);
+  mem.historial = [];
+  mem.ultimaRespuesta = null;
+  mem.ultimaAccion = "Memoria purgada";
+  guardarMemoria(id, mem);
+  return true;
+}
+
+// ---------------- MISIÓN COLABORATIVA ----------------
+// El Almirante recibe la misión, convoca al estado mayor, reparte tareas,
+// cada agente recibe el trabajo del anterior y al final se consolida.
+// Todo se persiste en la base de datos y se emite en vivo.
+
+const DB = require("./db.js");
+
+function nombreDe(id) {
+  const a = AGENTES.find((x) => x.id === id);
+  return a ? a.nombre : id;
+}
+
+/** extrae la tarea asignada a un agente desde el texto del plan */
+function extraerTarea(plan, nombre) {
+  const lineas = plan.split(/\r?\n/);
+  for (const l of lineas) {
+    const up = l.toUpperCase();
+    const i = up.indexOf(nombre);
+    if (i >= 0) {
+      const resto = l.slice(i + nombre.length).replace(/^[\s:—\-]+/, "").trim();
+      if (resto.length > 4) return resto.slice(0, 200);
+    }
+  }
+  return "ejecutar la parte que te corresponde de la misión";
+}
+
+/** detecta agentes asignados, respetando el orden indicado */
+function detectarAsignados(plan) {
+  const candidatos = AGENTES.filter((a) => a.id !== "almirante");
+  const bloqueOrden = (plan.match(/ORDEN\s*:?\s*(.+)/i) || [])[1] || "";
+
+  const buscar = (texto) => {
+    const hallados = [];
+    for (const a of candidatos) {
+      const idx = texto.toUpperCase().indexOf(a.nombre);
+      if (idx >= 0) hallados.push({ id: a.id, pos: idx });
+    }
+    return hallados.sort((x, y) => x.pos - y.pos).map((x) => x.id);
+  };
+
+  let ids = buscar(bloqueOrden);
+  if (!ids.length) ids = buscar(plan);
+  if (!ids.length) ids = ["navegante", "comunicaciones"];
+  return [...new Set(ids)].slice(0, 4);
+}
+
+function objetivoDe(plan) {
+  const m = plan.match(/OBJETIVO\s*:?\s*(.+)/i);
+  return m ? m[1].trim().slice(0, 240) : "";
+}
+
+function limpiarVeredicto(txt) {
+  return String(txt || "")
+    .split(/\r?\n/)
+    .filter((l) => !/ESTADO\s*FINAL\s*:/i.test(l))
+    .join("\n")
+    .trim();
+}
+
+/**
+ * Ejecuta una misión completa con colaboración entre agentes.
+ * emitir(evento) se llama en cada paso para transmitir en vivo.
+ */
+async function ejecutarMision(mision, emitir = () => {}, contextoPrevio = null, opciones = {}) {
+  const t0 = Date.now();
+  const reg = DB.crearMision(mision);
+  const mid = reg.id;
+  const ctxAnterior = contextoPrevio || null;
+  const textoPrevio = textoContinuacion(ctxAnterior);
+  const prep = opciones.prep || "";
+  const manifiesto = prep ? leerPreparado(prep) : null;
+  const archivos = manifiesto?.archivos || opciones.archivos || [];
+  const subtareas = manifiesto?.subtareas || opciones.subtareas || [];
+  if (archivos.length || subtareas.length || prep) {
+    DB.actualizarMision(mid, { archivos, subtareas, prep });
+    emitir({ tipo: "adjuntos", archivos, subtareas, prep });
+  }
+  if (ctxAnterior) {
+    DB.actualizarMision(mid, { origen: ctxAnterior.id });
+    emitir({ tipo: "contexto", id: ctxAnterior.id, texto: `Continuación de ${ctxAnterior.id}: ${ctxAnterior.mision}` });
+    DB.evento(mid, "contexto", "almirante", `Continúa ${ctxAnterior.id}`);
+  }
+
+  emitir({ tipo: "inicio", id: mid, numero: reg.numero, mision, creada: reg.creada });
+  DB.evento(mid, "inicio", null, mision);
+
+  let costoTotal = 0;
+  let tokensTotal = 0;
+  let herramientasTotal = 0;
+  const equipo = [];
+
+  const cerrar = (estado, extra = {}) => {
+    const duracion = Date.now() - t0;
+    DB.actualizarMision(mid, {
+      estado,
+      finalizada: new Date().toISOString(),
+      duracion_ms: duracion,
+      costo: costoTotal,
+      tokens: tokensTotal,
+      herramientas: herramientasTotal,
+      ...extra,
+    });
+    const resumen = {
+      id: mid,
+      numero: reg.numero,
+      estado,
+      duracion_ms: duracion,
+      costo: costoTotal,
+      tokens: tokensTotal,
+      participantes: equipo.map((x) => x.id),
+    };
+    emitir({ tipo: "fin", resumen });
+    DB.evento(mid, "fin", null, estado);
+    return { ok: estado === "completada" || estado === "parcial", id: mid, estado, ...resumen };
+  };
+
+  // ---------- FASE 1: el Almirante planifica ----------
+  emitir({ tipo: "fase", fase: "planificando", texto: "El comando analiza la misión" });
+  DB.actualizarMision(mid, { estado: "planificando", iniciada: new Date().toISOString() });
+
+  let plan;
+  try {
+    plan = await ejecutarAgente(
+      "almirante",
+      `${textoPrevio ? textoPrevio + "\n\n" : ""}MISIÓN RECIBIDA: ${mision}
+${subtareas.length ? "\nSUBTAREAS QUE DEBEN QUEDAR CUBIERTAS:\n" + subtareas.map((s) => `${s.n}. ${s.titulo}${s.agente ? ` (agente sugerido: ${s.agente})` : ""}`).join("\n") + "\n" : ""}${archivos.length ? "\nARCHIVOS ADJUNTOS: " + archivos.map((f) => f.nombre).join(", ") + ". Pídelos con la herramienta adjunto antes de planificar.\n" : ""}
+Analiza y responde EXACTAMENTE con este formato, sin nada más:
+
+OBJETIVO: <una sola línea>
+
+ASIGNACIÓN:
+- NOMBRE: <tarea concreta y específica>
+- NOMBRE: <tarea concreta y específica>
+
+ORDEN: <NOMBRE1> → <NOMBRE2> → ...
+
+Nombres disponibles: NAVEGANTE, INGENIERO, COMUNICACIONES, INTENDENCIA, VIGÍA, HACKER.
+Asigna entre 2 y 4 agentes. Cada tarea debe ser accionable y breve.`,
+      "",
+      { prep }
+    );
+  } catch (e) {
+    DB.actualizarMision(mid, { error: "planificación: " + e.message });
+    emitir({ tipo: "error", misionId: mid, mensaje: "El comando no pudo planificar: " + e.message });
+    return cerrar("fallida");
+  }
+
+  costoTotal += plan.costo || 0;
+  tokensTotal += plan.tokens || 0;
+  herramientasTotal += plan.herramientas || 0;
+
+  DB.actualizarMision(mid, { plan: plan.respuesta, objetivo: objetivoDe(plan.respuesta) });
+  DB.evento(mid, "plan", "almirante", plan.respuesta);
+
+  emitir({
+    tipo: "plan",
+    de: "almirante",
+    texto: plan.respuesta,
+    objetivo: objetivoDe(plan.respuesta),
+    meta: { modelo: plan.modelo, tokens: plan.tokens, costo: plan.costo, ms: plan.ms },
+  });
+
+  const asignados = detectarAsignados(plan.respuesta);
+  DB.actualizarMision(mid, { participantes: asignados, estado: "en_curso" });
+
+  // crear un paso por agente en la base de datos
+  for (const id of asignados) {
+    DB.agregarPaso(mid, { agente: id, nombre: nombreDe(id), tarea: extraerTarea(plan.respuesta, nombreDe(id)) });
+  }
+  const pasos = DB.obtenerMision(mid).pasos.map((p) => ({ n: p.n, agente: p.agente, nombre: p.nombre, tarea: p.tarea }));
+
+  emitir({ tipo: "asignados", ids: asignados, nombres: asignados.map(nombreDe), pasos });
+
+  // ---------- FASE 2: cada agente trabaja y se pasa el relevo ----------
+  for (let i = 0; i < asignados.length; i++) {
+    const id = asignados[i];
+    const paso = pasos[i];
+    const tarea = paso.tarea;
+    const anterior = i > 0 ? asignados[i - 1] : "almirante";
+
+    emitir({
+      tipo: "recibe",
+      de: anterior,
+      a: id,
+      nombre: nombreDe(id),
+      paso: paso.n,
+      tarea,
+      texto: `${nombreDe(anterior)} → ${nombreDe(id)}: ${tarea}`,
+    });
+    DB.actualizarPaso(mid, paso.n, { estado: "en_curso", inicio: new Date().toISOString() });
+    DB.evento(mid, "recibe", id, tarea);
+
+    const contextoEquipo = equipo.length
+      ? "TRABAJO PREVIO DEL EQUIPO:\n\n" +
+        equipo.map((x) => `[${nombreDe(x.id)}]\n${x.texto}`).join("\n\n") +
+        "\n\nUsa este material. No repitas lo que ya está hecho; aporta tu parte."
+      : "";
+    const contexto = [textoPrevio, contextoEquipo].filter(Boolean).join("\n\n");
+
+    const t1 = Date.now();
+    let r = null;
+    let error = null;
+    try {
+      r = await ejecutarAgente(
+        id,
+        `${tarea}\n\nMISIÓN GLOBAL: ${mision}${subtareas.length ? `\nSUBTAREA ASIGNADA: ${subtareas.find((s) => s.agente === id)?.titulo || "parte correspondiente"}` : ""}`,
+        contexto,
+        { prep }
+      );
+    } catch (e) {
+      error = e.message;
+    }
+
+    if (error) {
+      DB.actualizarPaso(mid, paso.n, {
+        estado: "fallido",
+        error,
+        fin: new Date().toISOString(),
+        ms: Date.now() - t1,
+      });
+      DB.evento(mid, "fallo", id, error);
+      emitir({ tipo: "fallo", agente: id, nombre: nombreDe(id), paso: paso.n, mensaje: error });
+      continue;
+    }
+
+    costoTotal += r.costo || 0;
+    tokensTotal += r.tokens || 0;
+    herramientasTotal += r.herramientas || 0;
+    equipo.push({ id, texto: r.respuesta, tarea });
+
+    DB.actualizarPaso(mid, paso.n, {
+      estado: "entregado",
+      salida: r.respuesta,
+      tokens: r.tokens,
+      costo: r.costo,
+      ms: r.ms,
+      fin: new Date().toISOString(),
+    });
+    DB.evento(mid, "entrega", id, r.respuesta);
+
+    emitir({
+      tipo: "entrega",
+      agente: id,
+      nombre: nombreDe(id),
+      paso: paso.n,
+      texto: r.respuesta,
+      meta: { modelo: r.modelo, tokens: r.tokens, costo: r.costo, ms: r.ms },
+    });
+
+    const siguiente = asignados[i + 1];
+    if (siguiente) {
+      const primeraLinea = r.respuesta.split(/\r?\n/).filter((l) => l.trim())[0] || "";
+      emitir({
+        tipo: "traspaso",
+        de: id,
+        a: siguiente,
+        texto: `${nombreDe(id)} → ${nombreDe(siguiente)}: te paso mi entrega`,
+        resumen: primeraLinea.slice(0, 140),
+      });
+      DB.evento(mid, "traspaso", id, `→ ${nombreDe(siguiente)}`);
+    }
+  }
+
+  if (!equipo.length) {
+    DB.actualizarMision(mid, { error: "ningún agente pudo completar su tarea" });
+    emitir({ tipo: "error", misionId: mid, mensaje: "Ningún agente pudo completar su tarea." });
+    return cerrar("fallida");
+  }
+
+  // ---------- FASE 3: el Almirante consolida ----------
+  emitir({ tipo: "fase", fase: "consolidando", texto: "El comando consolida el informe" });
+  DB.actualizarMision(mid, { estado: "consolidando" });
+
+  let informe;
+  try {
+    informe = await ejecutarAgente(
+      "almirante",
+      `Consolida el informe final. Lo va a leer alguien que no sabe nada del tema.
+
+MISIÓN: ${mision}
+${textoPrevio ? "\n" + textoPrevio : ""}
+
+ENTREGAS DEL EQUIPO:
+${equipo.map((x) => `[${nombreDe(x.id)}]\n${x.texto}`).join("\n\n")}
+${subtareas.length ? "\nSUBTAREAS: " + subtareas.map((s) => `${s.n}. ${s.titulo}`).join(" | ") + "\n" : ""}${archivos.length ? "\nADJUNTOS DEL USUARIO: " + archivos.map((f) => f.nombre).join(", ") + "\n" : ""}
+Escribe EXACTAMENTE con estos títulos, en este orden, sin agregar nada más:
+
+QUÉ SE HIZO
+<una sola frase, sin tecnicismos>
+
+PASO A PASO
+1. <qué se hizo primero, en una frase simple>
+2. <qué se hizo después>
+3. <y así hasta terminar>
+
+QUÉ SE ENCONTRÓ
+- <hallazgo concreto con el dato real: nombre, número, ruta>
+- <otro hallazgo>
+
+QUÉ SIGNIFICA
+<explica el resultado como si se lo contaras a un niño de 12 años. Sin jerga. Sin adornos.>
+
+QUÉ SIGUE
+<una sola acción concreta que se pueda ejecutar hoy>
+
+REGLAS DURAS:
+- Frases cortas. Una idea por línea. Cero relleno.
+- Nunca digas "se realizó un análisis exhaustivo". Di qué se encontró.
+- Si hay números, compáralos con el bloque de gráfico.
+- Si alguna herramienta generó una captura, cítala tal cual: [FOTO: /capturas/archivo.png]
+- Si falta información, dilo en QUÉ SE ENCONTRÓ con la palabra FALTA.
+
+BLOQUE DE GRÁFICO (opcional, solo si hay cifras que comparar):
+${FENCE}grafico
+{"tipo":"barras","titulo":"Archivos por carpeta","datos":[{"etiqueta":"JUEGOS","valor":120},{"etiqueta":"3D","valor":1477}]}
+${FENCE}
+Tipos válidos: barras, linea, torta, tabla.
+
+Termina SIEMPRE con esta última línea, sola:
+ESTADO FINAL: COMPLETADA`,
+      "",
+      { prep }
+    );
+  } catch (e) {
+    DB.actualizarMision(mid, { error: "consolidación: " + e.message });
+    emitir({ tipo: "error", misionId: mid, mensaje: "El comando no pudo consolidar: " + e.message });
+    return cerrar("parcial");
+  }
+
+  costoTotal += informe.costo || 0;
+  tokensTotal += informe.tokens || 0;
+  herramientasTotal += informe.herramientas || 0;
+
+  const veredicto = (informe.respuesta.match(/ESTADO\s*FINAL\s*:?\s*(COMPLETADA|PARCIAL|FALLIDA)/i) || [])[1] || "";
+  const fallos = DB.obtenerMision(mid).pasos.filter((p) => p.estado === "fallido").length;
+
+  // el estado se calcula con evidencia (pasos entregados), no con la opinión del modelo
+  let estado = fallos === 0 ? "completada" : fallos === pasos.length ? "fallida" : "parcial";
+
+  const textoInforme = limpiarVeredicto(informe.respuesta);
+  DB.actualizarMision(mid, { informe: textoInforme, veredicto: veredicto || estado.toUpperCase() });
+  DB.evento(mid, "informe", "almirante", textoInforme);
+
+  emitir({
+    tipo: "informe",
+    de: "almirante",
+    texto: textoInforme,
+    veredicto: (veredicto || estado).toUpperCase(),
+    meta: { modelo: informe.modelo, tokens: informe.tokens, costo: informe.costo, ms: informe.ms },
+  });
+
+  // cada agente escribe su bitácora: lección + mejora para la próxima misión
+  const reflejo = await registrarAprendizajes(mid, estado, emitir);
+  costoTotal += reflejo.costo || 0;
+  tokensTotal += reflejo.tokens || 0;
+
+  return cerrar(estado, { plan: plan.respuesta, informe: textoInforme });
+}
+
+/** canal abierto con todo el equipo: el Almirante responde como portavoz */
+async function hablarEquipo(mensaje) {
+  return ejecutarAgente(
+    "almirante",
+    `El usuario habla con TODO EL EQUIPO por el canal general:
+
+${mensaje}
+
+Responde como portavoz de la tripulación, en español neutral y claro.
+Reglas:
+- Máximo 6 líneas. Una idea por línea.
+- Empieza con "EQUIPO:" si hablas por todos, o con tu nombre si es tu opinión personal.
+- Si alguien debe ocuparse de algo, nómbralo: NAVEGANTE, INGENIERO, COMUNICACIONES, INTENDENCIA, VIGÍA o HACKER.
+- No des órdenes de misión completa; para eso está MISIÓN. Aquí solo conversas.
+- Si la pregunta es sobre archivos o estado real del equipo, explora con herramientas antes de responder.`,
+    ""
+  );
+}
+
+module.exports = {
+  AGENTES,
+  ejecutarAgente,
+  ejecutarMision,
+  prepararMision,
+  leerPreparado,
+  contratarAgente,
+  sugerirContinuacion,
+  hablarEquipo,
+  estadoFlota,
+  limpiarMemoria,
+  cargarMemoria,
+  estadoGasto,
+  estadoCuota,
+};
