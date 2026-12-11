@@ -1,0 +1,145 @@
+/* ===== CAPA PREMIUM — jerarquía y pulido =====
+   Se carga DESPUÉS de base.css. No cambia la lógica: solo reordena el peso
+   visual para que el mapa isométrico sea el protagonista.
+   Regla: UI neutra (cyan/ámbar), mundo colorido. */
+
+:root{
+  --pri:#63E6F0;          /* único color principal */
+  --amb:#F5B942;          /* ámbar: solo alertas/eventos */
+  --prem-glass:rgba(8,16,28,.62);
+  --prem-brd:rgba(160,205,235,.15);
+  --prem-txt:#DCE9F5;
+  --prem-dim:#7E98B2;
+}
+
+/* ---------- 1. TOP BAR: una sola lectura ---------- */
+.hud{
+  gap:10px;min-height:40px;padding:6px 14px;
+  background:linear-gradient(180deg,rgba(11,22,42,.92),rgba(6,13,26,.88));
+  border-bottom:1px solid rgba(160,205,235,.10);
+  box-shadow:0 6px 24px rgba(0,0,0,.45);
+}
+.hud .logo b{font-size:11px;letter-spacing:.16em;color:var(--prem-txt)}
+.hud .logo small{font-size:7px;letter-spacing:.13em;color:var(--prem-dim)}
+/* breadcrumb se funde: ya no compite con el título */
+.crumb{display:none}
+.hstats{gap:16px}
+.hs label{font-size:6px;letter-spacing:.16em;color:var(--prem-dim)}
+.hs b{font-size:11px;color:var(--prem-txt);font-weight:400}
+.hs b.c-ok{color:var(--amb)}      /* éxito en ámbar, no verde neón */
+.menu-btn{
+  border:1px solid var(--prem-brd);border-radius:7px;
+  background:rgba(255,255,255,.045);color:var(--prem-txt);
+  font:600 9.5px var(--mono);letter-spacing:.12em;
+  box-shadow:none;
+}
+.menu-btn:hover,.menu-btn.on{background:rgba(99,230,240,.12);color:var(--pri);border-color:rgba(99,230,240,.4)}
+.ibtn.icon{border-color:var(--prem-brd);color:var(--prem-dim);background:rgba(255,255,255,.03)}
+
+/* franja de salas: discretísima, en una fila */
+.salas-bar{
+  padding:4px 14px 6px;background:rgba(4,10,19,.42);
+  border-top:1px solid rgba(160,205,235,.07);
+}
+.sb-label{font-size:7px;letter-spacing:.16em;color:#6d88a3}
+.salas-chips button{
+  border:1px solid rgba(160,205,235,.10);border-radius:6px;
+  background:rgba(255,255,255,.025);color:#93adc6;
+  font:9px var(--mono);padding:4px 10px;letter-spacing:.06em;
+  box-shadow:none;
+}
+.salas-chips button:hover,.salas-chips button.on{
+  background:rgba(99,230,240,.13);border-color:rgba(99,230,240,.45);
+  color:#eafaff;box-shadow:0 0 12px rgba(99,230,240,.15);
+}
+
+/* ---------- 2. EL MAPA MANDA ---------- */
+.stage{background:radial-gradient(ellipse at 50% 44%,#0b1b2d 0,#060e1b 52%,#030710 100%)}
+#mapa{
+  filter:drop-shadow(0 26px 46px rgba(0,0,0,.62)) drop-shadow(0 0 32px rgba(60,190,220,.07));
+}
+.scanlines{opacity:.16}
+
+/* ---------- 3. PANEL IZQUIERDO EDITORIAL ---------- */
+.roster{left:12px;top:12px;gap:3px;padding-right:4px}
+/* cabecera "PERSONAL 8/8" */
+.roster::before{
+  content:"PERSONAL  " attr(data-count);
+  display:block;font:600 8px var(--mono);letter-spacing:.18em;
+  color:var(--prem-dim);padding:2px 4px 6px 6px;
+}
+.ru{
+  height:38px;min-width:174px;border-radius:9px;
+  background:var(--prem-glass);
+  border:1px solid var(--prem-brd);
+  padding:3px 9px 3px 3px;backdrop-filter:blur(14px);
+  box-shadow:0 6px 18px rgba(0,0,0,.28);
+}
+.ru::before{width:2px;opacity:.45}      /* ya no hay franja de neón agresiva */
+.ru.sel{
+  border-color:rgba(99,230,240,.48);
+  background:rgba(99,230,240,.075);
+  box-shadow:0 0 0 1px rgba(99,230,240,.12),0 6px 18px rgba(0,0,0,.3);
+}
+.ru canvas{
+  width:26px;height:26px;border-radius:6px;
+  border:1px solid rgba(160,205,235,.12);
+  background:rgba(0,0,0,.4);
+}
+.ru .rn{font-size:9.5px;letter-spacing:.04em;color:var(--prem-txt)}
+.ru .rs{font-size:7.5px;letter-spacing:.06em;color:var(--prem-dim);max-width:100px}
+/* quitar números de nivel morados que ensuciaban */
+.ru .lvl{display:none}
+.ru .rd{width:6px;height:6px;background:#73C7A0;box-shadow:0 0 6px rgba(115,199,160,.6)}
+.ru.busy .rd{background:var(--amb);box-shadow:0 0 6px rgba(245,185,66,.55)}
+
+/* ---------- 4. DOCK INFERIOR = CONSOLA DE MANDO ---------- */
+.mando{
+  left:12px;width:min(430px,calc(100% - 40px));
+  background:var(--prem-glass);
+  border:1px solid var(--prem-brd);border-radius:12px;
+  backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,.4);
+}
+.mando-head{padding:7px 11px}
+.m-title{font-size:9px;letter-spacing:.14em;color:var(--prem-dim)}
+.mando-activo .m-title,.mando.activo .m-title{color:var(--pri)}
+.chip{font-size:7.5px;border-radius:4px;border-color:var(--prem-brd);color:var(--prem-dim)}
+
+.chatbar{
+  border-radius:12px;
+  border:1px solid rgba(160,205,235,.16);
+  background:linear-gradient(180deg,rgba(8,16,28,.82),rgba(5,11,20,.88));
+  box-shadow:0 14px 42px rgba(0,0,0,.58);
+  backdrop-filter:blur(14px);
+}
+.chatbar:focus-within{
+  border-color:rgba(99,230,240,.45);
+  box-shadow:0 14px 42px rgba(0,0,0,.58),0 0 0 1px rgba(99,230,240,.12) inset;
+}
+#cbTexto{
+  font-family:var(--mono);
+  font-size:12.5px;
+  color:var(--prem-txt);
+}
+#cbTexto::before{content:"> ";color:var(--pri)}
+#cbTexto::placeholder{color:#66819b;font-family:var(--mono)}
+.cb-ico{border-color:var(--prem-brd);color:var(--prem-dim);background:rgba(255,255,255,.03)}
+.cb-ico:hover{color:var(--pri);border-color:rgba(99,230,240,.4)}
+.cb-enviar{
+  background:linear-gradient(180deg,var(--pri),#2aa8b8);
+  color:#04141a;border-color:var(--pri);box-shadow:0 0 14px rgba(99,230,240,.3);
+}
+.cb-hint{font-family:var(--mono);font-size:8px;letter-spacing:.08em;color:var(--prem-dim)}
+.cb-pc{border-color:var(--prem-brd);color:var(--prem-dim);font-size:7.5px;border-radius:4px}
+
+/* ---------- 5. BARRA DE EVENTOS LIMPIA (reemplaza ruido) ---------- */
+.statusbar{
+  background:rgba(4,10,19,.82);
+  border-top:1px solid rgba(160,205,235,.08);
+  padding:3px 14px;font:8px var(--mono);letter-spacing:.1em;color:var(--prem-dim);
+}
+.statusbar #sbText::before{content:"EVENTO · ";color:var(--amb)}
+
+/* ---------- 6. FOCO POR SALA al pasar el mouse (v2) ---------- */
+.stage.foco #mapa{opacity:1}
+.stage.foco[data-foco] #mapa{filter:drop-shadow(0 26px 46px rgba(0,0,0,.62)) saturate(.72) brightness(.72)}

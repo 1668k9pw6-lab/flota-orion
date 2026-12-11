@@ -204,6 +204,8 @@ function nombreDe(id) {
 function renderRoster() {
   const el = $("#roster");
   el.innerHTML = "";
+  // cabecera editorial "PERSONAL n/n" (la pinta premium.css con ::before)
+  el.dataset.count = `${estado.agentes.length}/${estado.agentes.length}`;
   // comandante: quien da las órdenes (avatar del perfil)
   const pf = perfil();
   if (pf) {
