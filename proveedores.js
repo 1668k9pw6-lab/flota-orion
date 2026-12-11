@@ -20,12 +20,13 @@ const CATALOGO = {
   openrouter: {
     nombre: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
-    modelo: "nvidia/nemotron-3-ultra-550b-a55b:free",
+    // Los modelos :free tienen un límite diario compartido y se agotan rápido.
+    // gpt-4o-mini es barato y responde aunque no queden free tokens.
+    modelo: "openai/gpt-4o-mini",
     respaldos: [
+      "google/gemini-2.5-flash-lite",
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
       "nvidia/nemotron-3.5-lightning:free",
-      "nvidia/nemotron-3.5-super-vl:free",
-      "google/gemma-4-31b-it:free",
-      "meta/muse-ember-1.1:free",
     ],
     web: "https://openrouter.ai/keys",
     nota: "Una sola clave da acceso a cientos de modelos. Tiene modelos gratuitos.",

@@ -398,6 +398,19 @@ anterior abierta (el bloqueo de instancia única la cierra) o un antivirus que
 retiene `Base Aurora.exe`. La app usa software rendering para funcionar en equipos
 sin GPU compatible.
 
+**Error `Sandboxed processes cannot read ...\Programs\Base Aurora`.**
+Es un permiso ACL de Windows en la carpeta de instalación, no un fallo del código.
+Se corrige una vez con (PowerShell o Símbolo del sistema):
+```cmd
+icacls "%LOCALAPPDATA%\Programs\Base Aurora" /grant "*S-1-15-2-1:(OI)(CI)(RX)"
+```
+Después vuelve a abrir la app. En este equipo ya está aplicado.
+
+**Los modelos `:free` de OpenRouter dicen `free-models-per-day`.**
+Es un límite diario compartido, aunque la clave tenga crédito. El modelo
+predeterminado es `openai/gpt-4o-mini` (barato y siempre disponible); los modelos
+gratuitos quedan como respaldo. Puedes cambiarlo en ⚙ → API de IA.
+
 ---
 
 ## Aspectos legales
