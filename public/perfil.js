@@ -349,7 +349,6 @@ function plantilla() {
         </div>
         <div class="pf-row">
           <button class="pf-btn" id="pfNuevo">+ CREAR PERFIL</button>
-          <button class="pf-btn sec" id="pfInvitado">ENTRAR COMO INVITADO</button>
         </div>
         <div class="pf-error" id="pfLoginError"></div>
       </div>
@@ -791,7 +790,6 @@ function cablear() {
   });
 
   root.querySelector("#pfNuevo").onclick = () => { modo = "nuevo"; abrirWizard(perfilNuevo("", ESCUADRONES[0])); sonar("abrir"); };
-  root.querySelector("#pfInvitado").onclick = () => { entrar(perfilNuevo("Invitado", ESCUADRONES[0])); };
   root.querySelector("#pfPinOk").onclick = () => {
     const vals = [...root.querySelectorAll("#pfPin input")].map((i) => i.value).join("");
     if (!pinTarget) return;

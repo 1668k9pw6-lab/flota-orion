@@ -196,6 +196,31 @@ function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(plantilla));
 }
 
+let comandante = null;
+function iniciarComandante() {
+  const ruta = path.join(RAIZ, "comandante-app");
+  if (!require("fs").existsSync(path.join(ruta, "main.js"))) return;
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.NODE_OPTIONS;
+  env.PORT = String(puerto); // el puerto real que eligió esta sesión
+  env.FLOTA_TOKEN = "";      // escritorio: mismo equipo, sin token
+  traza("lanzando comandante en puerto", puerto);
+  try {
+    comandante = spawn(process.execPath, [ruta], {
+      cwd: RAIZ,
+      env,
+      windowsHide: true,
+      stdio: "ignore",
+      detached: false,
+    });
+    comandante.on("error", (e) => traza("comandante error", e.message));
+    comandante.on("exit", (c) => { comandante = null; traza("comandante salió", c); });
+  } catch (e) {
+    traza("no pude lanzar comandante", e.message);
+  }
+}
+
 function crearVentana() {
   ventana = new BrowserWindow({
     width: 1440,
@@ -283,6 +308,7 @@ async function arrancar() {
   }
 
   crearVentana();
+  iniciarComandante();
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) crearVentana();
@@ -302,6 +328,7 @@ process.on("exit", (codigo) => {
 app.on("before-quit", () => {
   saliendo = true;
   if (hijo && !hijo.killed) hijo.kill("SIGTERM");
+  if (comandante && !comandante.killed) comandante.kill("SIGTERM");
 });
 
 arrancar();

@@ -60,6 +60,8 @@
       "agentes.js",
       ".env.publico",
       "electron/**/*",
+      "comandante-app/**/*",
+      "COMANDANTE.bat",
       "public/**/*",
       "pruebas/**/*",
       "build/icon.png",

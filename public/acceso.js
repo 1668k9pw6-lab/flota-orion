@@ -4,15 +4,15 @@
 //   · Correo y contraseña (con enlace mágico como alternativa)
 //   · Número de teléfono con código SMS
 //   · Usuario y contraseña (se guarda como correo interno usuario@aurora.local)
-//   · Invitado (sin cuenta, sin guardar nada)
+// Ya no hay acceso como invitado: toda persona debe crear su perfil o cuenta.
 // Si no hay Firebase configurado, las opciones de nube quedan visibles pero
-// explican que falta configurar, y el modo local sigue funcionando.
+// explican que falta configurar, y el perfil local sigue funcionando.
 
 import {
   nubeDisponible, cargarSDK, traducirError,
   cargarPerfilNube, guardarPerfilNube, perfilDesdeCuenta,
-  recordarNube, ultimaCuentaNube, perfilActivoLocal, perfilInvitado,
-  guardarEnLocal, guardarInvitado,
+  recordarNube, ultimaCuentaNube, perfilActivoLocal,
+  guardarEnLocal,
 } from "./sesion.js";
 import { ESCUADRONES } from "./perfil.js";
 import { sonar } from "./audio.js";
@@ -146,9 +146,8 @@ function construir() {
         <button class="ac-btn sec" id="acNuevoLocal" style="margin-top:0">+ CREAR PERFIL LOCAL</button>
       </div>
       ${nube ? "" : `
-      <div class="ac-sep">O ENTRA SIN GUARDAR</div>
-      <button class="ac-btn ghost" id="acInvitado">ENTRAR COMO INVITADO</button>
-      <div class="ac-nota">Para entrar con Google, correo o teléfono desde cualquier equipo,
+      <div class="ac-nota">Crea tu perfil para entrar. Se guarda en este equipo.
+      Para entrar con Google, correo o teléfono desde cualquier equipo,
       configura Firebase en <b>public/firebase-config.js</b> (ver docs/FIREBASE.md).</div>`}
     </div>
 
@@ -204,8 +203,6 @@ function construir() {
         <div class="ac-nota">El usuario se guarda como <b>usuario@aurora.local</b> dentro de Firebase.</div>
       </div>
 
-      <div class="ac-sep">O ENTRA SIN CUENTA</div>
-      <button class="ac-btn ghost" id="acInvitado">ENTRAR COMO INVITADO</button>
     </div>` : ""}
 
     <div class="ac-msg" id="acMsg"></div>
@@ -299,32 +296,6 @@ async function conCuenta(metodo, boton, fn) {
 // ---------- cableado ----------
 function cablear() {
   root.querySelectorAll(".ac-tab").forEach((b) => (b.onclick = () => { sonar("click"); panel(b.dataset.panel); }));
-
-  $("#acInvitado")?.addEventListener("click", () => {
-    // invitado: se reutiliza el mismo perfil temporal para que no se pierda
-    // la tripulación mientras la pestaña siga abierta
-    let p = perfilInvitado();
-    if (!p) {
-      const sq = ESCUADRONES[0];
-      p = {
-        id: "invitado-" + Date.now().toString(36),
-        nombre: "Invitado",
-        invitado: true,
-        pin: "",
-        creado: Date.now(),
-        avatar: { genero: "hombre", piel: "#e9bd93", pelo: "#151519", corte: "plato", uniforme: "#1b2740", acento: "#e8b923", barba: false, accesorio: "ninguno" },
-        capitan: { genero: "hombre", piel: "#e9bd93", pelo: "#151519", corte: "plato", uniforme: "#1b2740", acento: "#e8b923", barba: false, accesorio: "ninguno", nombre: "ALMIRANTE" },
-        base: { nombre: "BASE AURORA", lema: "MODO INVITADO", color: "#5ce1e6", emblema: "⚓" },
-        escuadron: sq.id,
-        agentes: sq.agentes.map((a) => ({ ...a })),
-        agentesCustom: [],
-        tutorialVisto: true,
-      };
-      guardarInvitado(p);
-    }
-    sonar("abrir");
-    terminar(p, { guardar: false });
-  });
 
   $("#acNuevoLocal")?.addEventListener("click", async () => {
     const { crearPerfilAsistente } = await import("./perfil.js");
@@ -518,11 +489,10 @@ export async function mostrarAcceso({ onCrear = null } = {}) {
     }
   }
 
-  // 3) perfil local ya elegido, o sesión de invitado de esta pestaña
+  // 3) perfil local ya elegido. Ya no existe el acceso como invitado:
+  //    quien no tiene cuenta debe crear un perfil antes de entrar.
   const local = perfilActivoLocal();
   if (local) return local;
-  const inv = perfilInvitado();
-  if (inv) return inv;
 
   // 4) pantalla de acceso
   perfilElegido = null;

@@ -148,7 +148,7 @@ function boot() {
       setTimeout(async () => {
         $("#boot").style.display = "none";
         $("#app").classList.remove("off");
-        // acceso: nube (Google, correo, teléfono, usuario), local o invitado
+        // acceso: nube (Google, correo, teléfono, usuario) o perfil local
         try {
           let pf = await mostrarAcceso();
           if (!pf) {
@@ -157,6 +157,14 @@ function boot() {
             if (!pf) pf = perfil() || null;
           }
           await iniciar();
+          // Configuración inicial: clave de IA propia + tutorial con opción de omitir.
+          // No bloquea el uso de la base: corre después de que la flota ya arrancó.
+          try {
+            const { mostrarOnboarding } = await import("./onboarding.js");
+            await mostrarOnboarding(pf);
+          } catch (e) {
+            console.warn("No pude mostrar el onboarding:", e);
+          }
         } catch (e) {
           console.error("Fallo al entrar:", e);
           $("#sbText").textContent = "No pude abrir el cuartel: " + (e.message || e);
