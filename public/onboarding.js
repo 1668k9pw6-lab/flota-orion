@@ -150,6 +150,12 @@ function cerrar(completo) {
 export async function mostrarOnboarding(perfil, forzar = false) {
   window.__onbPerfil = perfil;
   if (!forzar && yaVisto(perfil)) return false;
+  // Si el servidor ya trae claves (las integradas para probar), no pedir otra.
+  let indiceInicial = 0;
+  try {
+    const estado = await api("/api/proveedores");
+    if (estado.configurado && estado.disponibles > 0) indiceInicial = 1;
+  } catch {}
   inyectar();
   root = document.createElement("div");
   root.className = "onb";
@@ -170,7 +176,7 @@ export async function mostrarOnboarding(perfil, forzar = false) {
     </div>
   </div>`;
   document.body.appendChild(root);
-  indice = 0;
+  indice = indiceInicial;
   pintar();
 
   root.querySelector("#onbSkip").onclick = () => cerrar(false);

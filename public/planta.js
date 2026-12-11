@@ -1,67 +1,64 @@
 // ===== BASE AURORA — PLANTA NAVAL DEFINITIVA =====
-// Vista cenital de un destructor: proa afilada, popa redonda, pasillo en anillo,
-// sala circular de Reuniones en el centro y camarotes/máquinas/hangar a los lados.
-// Mantiene EXACTAMENTE la API pública de base.js para no tocar la lógica de misiones.
+// Vista cenital de un destructor: proa a la derecha, popa redonda a la izquierda,
+// pasillo en anillo, sala de Reuniones elíptica en el centro y camarotes/máquinas/
+// hangar alrededor. Misma API pública que base.js.
 
 import { pintarAvatar } from "./avatares.js";
 
-const W = 1200;   // lienzo lógico
-const H = 760;
-const CX = 600, CY = 380;
+const W = 1200;
+const H = 680;
+const CX = 600, CY = 340;
 
-// ---------- salas (planta) ----------
-// Coordenadas en el lienzo lógico, ya en vista cenital.
 export const SALAS = {
-  puente:        { id:"puente",        nombre:"PUENTE DE MANDO",       corto:"PUENTE",         x:420, y:78,  w:360, h:92,  color:"#ffc857", forma:"rect",   tipo:"puente" },
-  torre:         { id:"torre",         nombre:"TORRE DE VIGILANCIA",   corto:"TORRES",         x:860, y:132, w:160, h:102, color:"#ff8f6b", forma:"rect",   tipo:"torre" },
-  boveda:        { id:"boveda",        nombre:"BÓVEDA DE DATOS",       corto:"BÓVEDA",         x:860, y:244, w:160, h:94,  color:"#5cf5a0", forma:"rect",   tipo:"boveda" },
-  dormitorio:    { id:"dormitorio",    nombre:"CAMAROTES",             corto:"CAMAROTES",      x:860, y:348, w:160, h:112, color:"#a5b4fc", forma:"rect",   tipo:"dormitorio" },
-  almacen:       { id:"almacen",       nombre:"ALMACÉN / MUNICIÓN",    corto:"ALMACÉN",        x:860, y:470, w:160, h:110, color:"#ff9d5c", forma:"rect",   tipo:"almacen" },
-  comedor:       { id:"comedor",       nombre:"COCINA Y COMEDOR",      corto:"COCINA",         x:520, y:588, w:160, h:90,  color:"#ffe08a", forma:"rect",   tipo:"comedor" },
-  maquinas:      { id:"maquinas",      nombre:"SALA DE MÁQUINAS",      corto:"MÁQUINAS",       x:300, y:520, w:210, h:160, color:"#ff7a45", forma:"rect",   tipo:"maquinas" },
-  radio:         { id:"radio",         nombre:"COMUNICACIONES",        corto:"COMUNICACIONES", x:175, y:190, w:175, h:140, color:"#e879f9", forma:"rect",   tipo:"radio" },
-  angar:         { id:"angar",         nombre:"HANGAR",                corto:"HANGAR",         x:95,  y:350, w:205, h:190, color:"#6cb8ff", forma:"rect",   tipo:"angar" },
-  reunion:       { id:"reunion",       nombre:"SALA DE REUNIONES",     corto:"REUNIONES",      x:CX,  y:CY,  r:150,      color:"#f5b942", forma:"circulo", tipo:"reunion" },
+  puente:     { id:"puente",     nombre:"PUENTE DE MANDO",      corto:"PUENTE",         x:470, y:78,  w:300, h:86,  color:"#e8f1f7", forma:"rect",   tipo:"puente" },
+  torre:      { id:"torre",      nombre:"TORRE DE VIGILANCIA",  corto:"TORRES",         x:880, y:120, w:140, h:86,  color:"#e8f1f7", forma:"rect",   tipo:"torre" },
+  boveda:     { id:"boveda",     nombre:"BÓVEDA DE DATOS",      corto:"BÓVEDA",         x:900, y:224, w:140, h:80,  color:"#7ef0b0", forma:"rect",   tipo:"boveda" },
+  dormitorio: { id:"dormitorio", nombre:"CAMAROTES",            corto:"CAMAROTES",      x:918, y:318, w:140, h:92,  color:"#c9d6e6", forma:"rect",   tipo:"dormitorio" },
+  almacen:    { id:"almacen",    nombre:"ALMACÉN / MUNICIÓN",   corto:"ALMACÉN",        x:900, y:426, w:150, h:92, color:"#f0b84a", forma:"rect",   tipo:"almacen" },
+  comedor:    { id:"comedor",    nombre:"COCINA Y COMEDOR",     corto:"COCINA",         x:330, y:518, w:156, h:78,  color:"#e8f1f7", forma:"rect",   tipo:"comedor" },
+  maquinas:   { id:"maquinas",   nombre:"SALA DE MÁQUINAS",     corto:"MÁQUINAS",       x:140, y:416, w:190, h:154, color:"#ff9a55", forma:"rect",   tipo:"maquinas" },
+  radio:      { id:"radio",      nombre:"COMUNICACIONES",       corto:"COMUNICACIONES", x:168, y:166, w:196, h:112, color:"#d7b3ff", forma:"rect",   tipo:"radio" },
+  angar:      { id:"angar",      nombre:"HANGAR",               corto:"HANGAR",         x:86,  y:326, w:196, h:118, color:"#9fd6ff", forma:"rect",   tipo:"angar" },
+  reunion:    { id:"reunion",    nombre:"SALA DE REUNIONES",    corto:"REUNIONES",      x:CX,  y:CY,  rx:292, ry:166, color:"#ffd36b", forma:"elipse", tipo:"reunion" },
 };
 
 export const DESCRIPCION = {
   puente:"Consolas, timón y ventanales al mar. Aquí se dan las órdenes.",
-  torre:"Vigilancia y sensores del buque.",
+  torre:"Vigilancia, radar y sensores del buque.",
   boveda:"Datos, claves y registro de la flota.",
   dormitorio:"Literas en fila para la tripulación.",
   almacen:"Cajas, barriles y estiba de munición.",
   comedor:"Cocina y mesa caliente para la tripulación.",
   maquinas:"Tuberías, válvulas y motores principales.",
-  radio:"Antenas, operadores y tráfico de communications.",
+  radio:"Antenas, operadores y tráfico de comunicaciones.",
   angar:"Cubierta de vuelo con lancha de desembarco.",
   reunion:"Mesa redonda para ocho. El núcleo protegido del buque.",
 };
 
 export const PUESTOS = {
-  almirante:      { x:600, y:120, sala:"puente",     cama:{ x:880, y:400 } },
-  hacker:         { x:900, y:290, sala:"boveda",     cama:{ x:910, y:400 } },
-  ingeniero:      { x:380, y:600, sala:"maquinas",   cama:{ x:880, y:440 } },
-  comunicaciones: { x:250, y:260, sala:"radio",      cama:{ x:880, y:480 } },
-  navegante:      { x:190, y:430, sala:"angar",      cama:{ x:880, y:415 } },
-  intendencia:    { x:900, y:540, sala:"almacen",    cama:{ x:910, y:460 } },
-  vigia:          { x:900, y:180, sala:"torre",      cama:{ x:880, y:380 } },
+  almirante:      { x:620, y:120, sala:"puente",     cama:{ x:922, y:344 } },
+  hacker:         { x:970, y:264, sala:"boveda",     cama:{ x:950, y:360 } },
+  ingeniero:      { x:242, y:492, sala:"maquinas",   cama:{ x:922, y:376 } },
+  comunicaciones: { x:266, y:222, sala:"radio",      cama:{ x:950, y:392 } },
+  navegante:      { x:184, y:384, sala:"angar",      cama:{ x:922, y:392 } },
+  intendencia:    { x:976, y:472, sala:"almacen",    cama:{ x:950, y:376 } },
+  vigia:          { x:950, y:162, sala:"torre",      cama:{ x:922, y:360 } },
 };
 
 export const ASIENTOS = [
-  { x:600, y:318 }, { x:680, y:340 }, { x:700, y:400 },
-  { x:680, y:462 }, { x:600, y:482 }, { x:524, y:462 },
-  { x:504, y:400 }, { x:524, y:340 },
+  { x:600, y:266 }, { x:700, y:290 }, { x:736, y:340 }, { x:700, y:390 },
+  { x:600, y:414 }, { x:500, y:390 }, { x:464, y:340 }, { x:500, y:290 },
 ];
 
 export const PUNTOS = {
   comedor: ASIENTOS.slice(0,4),
   almorzar: ASIENTOS.slice(0,4),
   dormir: Object.values(PUESTOS).map((p) => ({ x:p.cama.x, y:p.cama.y })),
-  cubierta: [{x:640,y:95},{x:700,y:95},{x:760,y:95},{x:520,y:95},{x:580,y:95}],
-  patronaje: [{x:600,y:230},{x:600,y:520}],
-  proa: [{x:70,y:CY-20},{x:70,y:CY+20}],
-  fumar: [{x:70,y:CY-24},{x:70,y:CY},{x:70,y:CY+24}],
-  popa: [{x:1110,y:110},{x:1110,y:CY},{x:1090,y:650}],
+  cubierta: [{x:520,y:104},{x:580,y:104},{x:640,y:104},{x:700,y:104},{x:760,y:104}],
+  patronaje: [{x:600,y:212},{x:600,y:470}],
+  proa: [{x:1128,y:326},{x:1128,y:354}],
+  fumar: [{x:1124,y:310},{x:1130,y:340},{x:1124,y:370}],
+  popa: [{x:86,y:326},{x:86,y:340},{x:90,y:356}],
 };
 
 export const GX = W, GY = H;
@@ -71,21 +68,30 @@ const col = (hex, a) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;
 };
-const dentro = (x,y,s) => s.forma === "circulo"
-  ? Math.hypot(x-s.x, y-s.y) <= s.r
-  : x>=s.x && x<=s.x+s.w && y>=s.y && y<=s.y+s.h;
+const dentro = (x,y,s) => {
+  if (s.forma === "elipse" || s.forma === "circulo") {
+    const rx = s.rx || s.r, ry = s.ry || s.r;
+    return ((x-s.x)/rx)**2 + ((y-s.y)/ry)**2 <= 1;
+  }
+  return x>=s.x && x<=s.x+s.w && y>=s.y && y<=s.y+s.h;
+};
 
 function curvaHull(ctx) {
-  // casco visto desde arriba: proa a la izquierda, popa a la derecha
+  // proa afilada a la derecha, popa redonda a la izquierda
   ctx.beginPath();
-  ctx.moveTo(18, CY);
-  ctx.bezierCurveTo(80, 150, 240, 66, 480, 62);
-  ctx.lineTo(920, 62);
-  ctx.bezierCurveTo(1080, 70, 1160, 210, 1178, CY);
-  ctx.bezierCurveTo(1160, 550, 1080, 690, 920, 698);
-  ctx.lineTo(480, 698);
-  ctx.bezierCurveTo(240, 694, 80, 610, 18, CY);
+  ctx.moveTo(1166, CY);
+  ctx.bezierCurveTo(1086, 174, 944, 66, 704, 66);
+  ctx.lineTo(420, 66);
+  ctx.bezierCurveTo(206, 74, 88, 176, 58, CY);
+  ctx.bezierCurveTo(88, 504, 206, 606, 420, 614);
+  ctx.lineTo(704, 614);
+  ctx.bezierCurveTo(944, 614, 1086, 506, 1166, CY);
   ctx.closePath();
+}
+
+function elipse(ctx, x, y, rx, ry) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI*2);
 }
 
 export class Base {
@@ -121,7 +127,6 @@ export class Base {
     this.instalarEventos();
   }
 
-  // ---------- API de cámara (idéntica a base.js) ----------
   redimensionar() {
     const r = this.cv.getBoundingClientRect();
     this.W = Math.max(1, Math.round(r.width)); this.H = Math.max(1, Math.round(r.height));
@@ -130,7 +135,7 @@ export class Base {
   }
   encajar(snap = false) {
     if (!this.W || !this.H) return;
-    const z = Math.max(this.zoomMin, Math.min(this.W / (W + 40), this.H / (H + 40)));
+    const z = Math.max(this.zoomMin, Math.min(this.W / (W + 30), this.H / (H + 30)));
     this.zoomT = z;
     this.camTX = (this.W - W*z)/2; this.camTY = (this.H - H*z)/2;
     if (snap) { this.zoom = z; this.camX = this.camTX; this.camY = this.camTY; }
@@ -155,7 +160,6 @@ export class Base {
   proyectar(gx, gy, gz = 0) { return { x:gx, y:gy - (gz || 0)*0.02 }; }
   inversa(sx, sy) { return { x:(sx - this.camX)/this.zoom, y:(sy - this.camY)/this.zoom }; }
 
-  // ---------- API de entidades ----------
   agregarEntidad(e) { e.z = 1; this.entidades.push(e); return e; }
   salaEn(x, y) { for (const s of Object.values(SALAS)) if (dentro(x,y,s)) return s.id; return null; }
   calcularRuta(e, tx, ty) { return [{x:tx,y:ty}]; }
@@ -200,157 +204,225 @@ export class Base {
   renderEstatico() {
     const c = this.est;
     c.clearRect(0,0,W,H);
-    // mar y sombra del casco
-    c.save(); curvaHull(c);
-    c.shadowColor = "rgba(0,0,0,.75)"; c.shadowBlur = 40; c.shadowOffsetY = 18;
-    c.fillStyle = "#0a1220"; c.fill(); c.restore();
-    curvaHull(c); c.fillStyle = "#121d2e"; c.fill();
-    c.lineWidth = 6; c.strokeStyle = "#263b55"; c.stroke();
-    curvaHull(c); c.lineWidth = 2; c.strokeStyle = "rgba(120,200,235,.35)"; c.stroke();
 
-    // cubierta interior + mamparos: las salas dejan de flotar
+    // sombra y casco
+    c.save(); curvaHull(c);
+    c.shadowColor = "rgba(0,0,0,.8)"; c.shadowBlur = 34; c.shadowOffsetY = 14;
+    c.fillStyle = "#070d17"; c.fill(); c.restore();
+
+    const grad = c.createLinearGradient(0,66,0,614);
+    grad.addColorStop(0,"#1b2b40"); grad.addColorStop(.5,"#142135"); grad.addColorStop(1,"#0d1727");
+    curvaHull(c); c.fillStyle = grad; c.fill();
+    c.lineWidth = 7; c.strokeStyle = "#33475f"; c.stroke();
+    curvaHull(c); c.lineWidth = 2; c.strokeStyle = "rgba(150,205,235,.5)"; c.stroke();
+
     c.save(); curvaHull(c); c.clip();
-    c.fillStyle = "#172437"; c.fillRect(60,66,W-120,H-132);
-    c.strokeStyle = "rgba(120,165,205,.10)"; c.lineWidth = 1;
-    for (let x=80;x<W-60;x+=40){c.beginPath();c.moveTo(x,60);c.lineTo(x,H-60);c.stroke();}
-    for (let y=80;y<H-60;y+=40){c.beginPath();c.moveTo(60,y);c.lineTo(W-60,y);c.stroke();}
-    // mamparos longitudinales gruesos
-    c.strokeStyle="#2b3d56";c.lineWidth=3;
-    for (const yy of [176, 232, 456, 580]){c.beginPath();c.moveTo(90,yy);c.lineTo(1110,yy);c.stroke();}
+    // cubierta
+    c.fillStyle = "#152338"; c.fillRect(50,66,W-100,H-132);
+    c.strokeStyle = "rgba(130,175,210,.10)"; c.lineWidth = 1;
+    for (let x=70;x<W-50;x+=34){c.beginPath();c.moveTo(x,60);c.lineTo(x,H-60);c.stroke();}
+    for (let y=80;y<H-60;y+=34){c.beginPath();c.moveTo(50,y);c.lineTo(W-50,y);c.stroke();}
+    // mamparos gruesos
+    c.strokeStyle="#2b3e57"; c.lineWidth=4;
+    for (const yy of [164, 216, 464, 502]) { c.beginPath(); c.moveTo(90,yy); c.lineTo(1100,yy); c.stroke(); }
+    for (const xx of [440, 840]) { c.beginPath(); c.moveTo(xx,70); c.lineTo(xx,610); c.stroke(); }
     c.restore();
 
-    // proa (izquierda): led de navegación
-    c.fillStyle = "#ffd479";
-    c.beginPath(); c.arc(40, CY, 6, 0, Math.PI*2); c.fill();
-    // popa (derecha): hélice
-    c.save(); c.translate(1140, CY); c.strokeStyle = "#9aa9bd"; c.lineWidth = 5;
-    for (let i=0;i<3;i++) { c.rotate(Math.PI*2/3); c.beginPath(); c.ellipse(22,0,26,7,0,0,Math.PI*2); c.stroke(); }
+    // proa (derecha): luz de navegación
+    c.fillStyle="#ffd479"; c.beginPath(); c.arc(1152,CY,5,0,Math.PI*2); c.fill();
+    // popa (izquierda): hélice pequeña
+    c.save(); c.translate(74,CY); c.strokeStyle="#8fa3b9"; c.lineWidth=4;
+    for (let i=0;i<3;i++){c.rotate(Math.PI*2/3);c.beginPath();c.ellipse(14,0,18,5,0,0,Math.PI*2);c.stroke();}
     c.restore();
 
     // pasillo en anillo alrededor de Reuniones
-    c.beginPath(); c.arc(CX,CY,190,0,Math.PI*2);
-    c.lineWidth = 46; c.strokeStyle = "#1b2940"; c.stroke();
-    c.beginPath(); c.arc(CX,CY,190,0,Math.PI*2);
-    c.lineWidth = 1.5; c.strokeStyle = "rgba(120,200,235,.28)"; c.stroke();
-    // flechas del pasillo
-    c.fillStyle = "rgba(140,210,240,.45)";
-    for (let i=0;i<16;i++) {
-      const a = i*Math.PI*2/16;
-      const x = CX+Math.cos(a)*190, y = CY+Math.sin(a)*190;
+    elipse(c,CX,CY,340,208); c.lineWidth=40; c.strokeStyle="#0e1a2b"; c.stroke();
+    elipse(c,CX,CY,340,208); c.lineWidth=1.5; c.strokeStyle="rgba(130,200,235,.32)"; c.stroke();
+    elipse(c,CX,CY,318,186); c.lineWidth=1; c.strokeStyle="rgba(130,200,235,.20)"; c.stroke();
+    c.fillStyle="rgba(150,215,240,.55)";
+    for (let i=0;i<24;i++) {
+      const a=i*Math.PI*2/24, x=CX+Math.cos(a)*340, y=CY+Math.sin(a)*208;
       c.save(); c.translate(x,y); c.rotate(a+Math.PI/2);
-      c.beginPath(); c.moveTo(-5,-4); c.lineTo(5,0); c.lineTo(-5,4); c.closePath(); c.fill(); c.restore();
+      c.beginPath(); c.moveTo(-4,-3); c.lineTo(4,0); c.lineTo(-4,3); c.closePath(); c.fill(); c.restore();
     }
 
     // salas
-    const orden = Object.values(SALAS).filter(s=>s.forma==="rect").concat([SALAS.reunion]);
-    for (const s of orden) this.dibujarSala(s, c);
+    for (const s of Object.values(SALAS)) if (s.forma === "rect") this.dibujarSala(s,c);
+    this.dibujarReunion(c);
 
-    // ojos de buey a lo largo del casco
-    c.fillStyle = "rgba(160,225,255,.5)";
-    for (let i=0;i<26;i++) {
-      const x = 130 + i*39, y1 = 74 + Math.sin(i/26*Math.PI)*-2, y2 = 686 + Math.sin(i/26*Math.PI)*2;
-      c.beginPath(); c.arc(x,y1,2.6,0,Math.PI*2); c.fill();
-      c.beginPath(); c.arc(x,y2,2.6,0,Math.PI*2); c.fill();
+    // ojos de buey
+    c.fillStyle="rgba(170,225,255,.6)";
+    for (let i=0;i<24;i++) {
+      const x=150+i*40;
+      const yy=72+Math.sin(i/24*Math.PI)*4, y2=608-Math.sin(i/24*Math.PI)*4;
+      c.beginPath(); c.arc(x,yy,2.4,0,Math.PI*2); c.fill();
+      c.beginPath(); c.arc(x,y2,2.4,0,Math.PI*2); c.fill();
     }
   }
 
-  dibujarSala(s, c) {
+  dibujarSala(s,c) {
     c.save();
-    if (s.forma === "circulo") {
-      c.beginPath(); c.arc(s.x,s.y,s.r,0,Math.PI*2);
-      c.fillStyle = "#3a2c17"; c.fill();
-      c.lineWidth = 9; c.strokeStyle = "#6b5330"; c.stroke();
-      c.lineWidth = 2; c.strokeStyle = col(s.color,.7); c.stroke();
-      // mesa redonda para 8
-      c.beginPath(); c.arc(s.x,s.y,74,0,Math.PI*2);
-      c.fillStyle = "#7a5a2c"; c.fill(); c.lineWidth=3; c.strokeStyle="#b78a45"; c.stroke();
-      c.beginPath(); c.arc(s.x,s.y,54,0,Math.PI*2);
-      c.fillStyle = "#9a7440"; c.fill();
-      for (const a of ASIENTOS) {
-        const dx=a.x-s.x, dy=a.y-s.y, ang=Math.atan2(dy,dx);
-        const x=s.x+Math.cos(ang)*92, y=s.y+Math.sin(ang)*92;
-        c.save(); c.translate(x,y); c.rotate(ang+Math.PI/2);
-        c.fillStyle="#2b3444"; c.fillRect(-9,-7,18,14); c.fillStyle="#46536a"; c.fillRect(-9,-9,18,4);
-        c.restore();
-      }
-      this.etiqueta(s.corto, s.x, s.y-118, s.color, c);
-    } else {
-      c.fillStyle = "#162336"; c.fillRect(s.x,s.y,s.w,s.h);
-      c.lineWidth = 3; c.strokeStyle = "#2c405c"; c.strokeRect(s.x,s.y,s.w,s.h);
-      c.fillStyle = col(s.color,.10); c.fillRect(s.x,s.y,s.w,s.h);
-      // puerta hacia el pasillo (marco + manija)
-      const lado = this.ladoPasillo(s);
-      this.dibujarPuerta(s, lado, c);
-      this.detalleSala(s, c);
-      this.etiqueta(s.corto, s.x+s.w/2, s.y+16, s.color, c);
-    }
+    // paredes con cara clara (estilo pixel art)
+    c.fillStyle="#0a1322"; c.fillRect(s.x-4,s.y-4,s.w+8,s.h+8);
+    c.fillStyle="#2c3e56"; c.fillRect(s.x-4,s.y-4,s.w+8,6);
+    c.fillStyle="#223248"; c.fillRect(s.x-4,s.y+s.h-2,s.w+8,6);
+    c.fillStyle="#18283d"; c.fillRect(s.x,s.y,s.w,s.h);
+    c.fillStyle=col(s.color,.07); c.fillRect(s.x,s.y,s.w,s.h);
+    c.strokeStyle="#3b506b"; c.lineWidth=2; c.strokeRect(s.x,s.y,s.w,s.h);
+
+    const lado=this.ladoPasillo(s);
+    this.dibujarPuerta(s,lado,c);
+    this.detalleSala(s,c);
+    this.etiqueta(s.corto,s.x+s.w/2,s.y+13,s.color,c);
     c.restore();
   }
 
   ladoPasillo(s) {
-    const cx = s.x+s.w/2, cy = s.y+s.h/2;
-    if (cx < CX-40) return "der";
-    if (cx > CX+40) return "izq";
-    if (cy < CY) return "aba";
+    const cx=s.x+s.w/2, cy=s.y+s.h/2;
+    if (cx<CX-40) return "der";
+    if (cx>CX+40) return "izq";
+    if (cy<CY) return "aba";
     return "arr";
   }
-  dibujarPuerta(s, lado, c) {
+  dibujarPuerta(s,lado,c) {
     let x,y,w,h;
-    if (lado==="der") { x=s.x+s.w-6; y=s.y+s.h/2-18; w=12; h=36; }
-    else if (lado==="izq") { x=s.x-6; y=s.y+s.h/2-18; w=12; h=36; }
-    else if (lado==="aba") { x=s.x+s.w/2-18; y=s.y+s.h-6; w=36; h=12; }
-    else { x=s.x+s.w/2-18; y=s.y-6; w=36; h=12; }
-    c.fillStyle="#0a111e"; c.fillRect(x,y,w,h);
-    c.lineWidth=2; c.strokeStyle="#8aa3bd"; c.strokeRect(x,y,w,h);
-    c.fillStyle="#d9c07a"; c.fillRect(x+w/2-2,y+h/2-2,4,4);
+    if(lado==="der"){x=s.x+s.w-5;y=s.y+s.h/2-17;w=11;h=34;}
+    else if(lado==="izq"){x=s.x-6;y=s.y+s.h/2-17;w=11;h=34;}
+    else if(lado==="aba"){x=s.x+s.w/2-18;y=s.y+s.h-5;w=36;h=11;}
+    else{x=s.x+s.w/2-18;y=s.y-6;w=36;h=11;}
+    c.fillStyle="#080f1c"; c.fillRect(x,y,w,h);
+    c.strokeStyle="#9ab2c8"; c.lineWidth=2; c.strokeRect(x,y,w,h);
+    c.fillStyle="#e0c47a"; c.fillRect(x+w/2-2,y+h/2-2,4,4);
   }
   etiqueta(txt,x,y,color,c) {
-    c.font = "bold 12px Consolas, monospace";
-    c.textAlign = "center"; c.textBaseline = "middle";
-    c.fillStyle = "rgba(4,10,18,.85)";
-    const w = c.measureText(txt).width+14;
-    c.fillRect(x-w/2,y-9,w,18);
-    c.strokeStyle = col(color,.6); c.lineWidth=1; c.strokeRect(x-w/2,y-9,w,18);
-    c.fillStyle = color; c.fillText(txt,x,y);
+    c.font="bold 13px Consolas, monospace";
+    c.textAlign="center"; c.textBaseline="middle";
+    c.lineWidth=4; c.strokeStyle="rgba(3,8,16,.9)"; c.strokeText(txt,x,y);
+    c.fillStyle=color; c.fillText(txt,x,y);
   }
-  detalleSala(s, c) {
-    const x=s.x, y=s.y, w=s.w, h=s.h;
+
+  dibujarReunion(c) {
+    const s=SALAS.reunion;
+    // muro exterior
+    elipse(c,s.x,s.y,s.rx+12,s.ry+12); c.fillStyle="#0b1423"; c.fill();
+    elipse(c,s.x,s.y,s.rx+12,s.ry+12); c.lineWidth=14; c.strokeStyle="#33455e"; c.stroke();
+    elipse(c,s.x,s.y,s.rx+12,s.ry+12); c.lineWidth=2; c.strokeStyle="rgba(160,210,235,.45)"; c.stroke();
+    // suelo dorado
+    const g=c.createLinearGradient(0,s.y-s.ry,0,s.y+s.ry);
+    g.addColorStop(0,"#f7d47b"); g.addColorStop(1,"#d9a63f");
+    elipse(c,s.x,s.y,s.rx,s.ry); c.fillStyle=g; c.fill();
+    elipse(c,s.x,s.y,s.rx,s.ry); c.lineWidth=3; c.strokeStyle="#8a6a2c"; c.stroke();
+    // refuerzos en el muro
+    c.fillStyle="#2a3a52";
+    for(let i=0;i<20;i++){
+      const a=i*Math.PI*2/20;
+      c.save();c.translate(s.x+Math.cos(a)*(s.rx+12),s.y+Math.sin(a)*(s.ry+12));c.rotate(a+Math.PI/2);
+      c.fillRect(-6,-3,12,6);c.restore();
+    }
+    // mesa y sillas
+    elipse(c,s.x,s.y,92,58); c.fillStyle="#6d4f27"; c.fill(); c.lineWidth=3; c.strokeStyle="#b48745"; c.stroke();
+    elipse(c,s.x,s.y,72,44); c.fillStyle="#9a7440"; c.fill();
+    for(const a of ASIENTOS){
+      const ang=Math.atan2(a.y-s.y,a.x-s.x);
+      c.save(); c.translate(a.x,a.y); c.rotate(ang+Math.PI/2);
+      c.fillStyle="#243046"; c.fillRect(-11,-9,22,18);
+      c.fillStyle="#3d4c64"; c.fillRect(-11,-11,22,5);
+      c.restore();
+    }
+    // mapas en las paredes
+    c.fillStyle="#f1e4c4"; c.fillRect(s.x-260,s.y-116,58,30); c.fillRect(s.x+206,s.y-116,58,30);
+    c.strokeStyle="#7c6a45"; c.lineWidth=1; c.strokeRect(s.x-260,s.y-116,58,30); c.strokeRect(s.x+206,s.y-116,58,30);
+    // reloj y lámpara
+    c.fillStyle="#d9e6ee"; c.beginPath(); c.arc(s.x-120,s.y-70,13,0,Math.PI*2); c.fill();
+    c.strokeStyle="#7b8a99"; c.lineWidth=2; c.beginPath(); c.moveTo(s.x-120,s.y-70); c.lineTo(s.x-120,s.y-78); c.stroke();
+    c.fillStyle="#fff2b0"; c.beginPath(); c.arc(s.x+108,s.y-86,7,0,Math.PI*2); c.fill();
+    this.etiqueta("REUNIONES",s.x,s.y+4,"#3a2a14",c);
+  }
+
+  detalleSala(s,c) {
+    const x=s.x,y=s.y,w=s.w,h=s.h;
     c.save();
-    if (s.tipo==="puente") {
-      for (let i=0;i<5;i++){ c.fillStyle="#203650"; c.fillRect(x+20+i*62,y+42,50,26); c.fillStyle="#4fd8e8"; c.fillRect(x+24+i*62,y+46,42,10); }
-      c.strokeStyle="#c9a24a"; c.lineWidth=4; c.beginPath(); c.arc(x+w/2,y+h-28,18,0,Math.PI*2); c.stroke();
-      for(let i=0;i<8;i++){c.fillStyle="rgba(150,220,255,.45)";c.fillRect(x+14+i*40,y+8,18,5);}
-    } else if (s.tipo==="radio") {
-      for(let i=0;i<3;i++){c.strokeStyle="#7aa8c8";c.lineWidth=2;c.beginPath();c.arc(x+40+i*54,y+h/2,16+i*5,0,Math.PI*2);c.stroke();}
-      c.fillStyle="#2c3f58";c.fillRect(x+16,y+h-42,w-32,14);
-    } else if (s.tipo==="boveda") {
-      for(let i=0;i<4;i++){c.fillStyle="#2a3a4e";c.fillRect(x+18+i*32,y+24,24,80);c.fillStyle="#62d69a";c.fillRect(x+22+i*32,y+30,16,8);}
-    } else if (s.tipo==="torre") {
-      for(let i=0;i<3;i++){c.fillStyle="#2a3548";c.fillRect(x+16+i*46,y+30,34,44);c.fillStyle="#ff9d7a";c.fillRect(x+20+i*46,y+34,26,6);}
-    } else if (s.tipo==="dormitorio") {
-      for(let i=0;i<6;i++){c.fillStyle="#26324a";c.fillRect(x+12,y+30+i*16,w-24,10);c.fillStyle="#8fa2c8";c.fillRect(x+16,y+32+i*16,20,6);}
-    } else if (s.tipo==="almacen") {
-      for(let i=0;i<9;i++){const bx=x+16+(i%3)*42,by=y+34+Math.floor(i/3)*30;c.fillStyle=i%2?"#8a5f2e":"#a57432";c.fillRect(bx,by,32,22);c.strokeStyle="#5b3c1c";c.lineWidth=1;c.strokeRect(bx,by,32,22);}
-    } else if (s.tipo==="maquinas") {
-      c.strokeStyle="#c46b3c";c.lineWidth=7;
-      for(let i=0;i<3;i++){c.beginPath();c.moveTo(x+16,y+36+i*44);c.lineTo(x+w-16,y+36+i*44);c.stroke();}
-      for(let i=0;i<4;i++){c.fillStyle="#e08a4b";c.beginPath();c.arc(x+40+i*48,y+h/2,13,0,Math.PI*2);c.fill();}
-    } else if (s.tipo==="comedor") {
-      for(let i=0;i<3;i++){c.fillStyle="#6b5a2c";c.beginPath();c.arc(x+40+i*52,y+h/2+12,18,0,Math.PI*2);c.fill();c.strokeStyle="#c9a24a";c.lineWidth=2;c.stroke();}
-    } else if (s.tipo==="angar") {
-      // lancha dentro del hangar
-      c.fillStyle="#d7e2ef";c.beginPath();
-      c.moveTo(x+28,y+h/2);c.lineTo(x+w-28,y+h/2-24);c.lineTo(x+w-28,y+h/2+24);c.closePath();c.fill();
-      c.fillStyle="#3f7fa8";c.fillRect(x+60,y+h/2-8,80,16);
+    if(s.tipo==="puente"){
+      for(let i=0;i<6;i++){
+        c.fillStyle="#22364d"; c.fillRect(x+16+i*46,y+34,38,26);
+        c.fillStyle="#4fd8e8"; c.fillRect(x+20+i*46,y+38,30,9);
+        c.fillStyle="#1b2b3e"; c.fillRect(x+20+i*46,y+51,30,5);
+      }
+      // timón
+      c.strokeStyle="#d0a94f"; c.lineWidth=5; c.beginPath(); c.arc(x+w/2,y+h-22,17,0,Math.PI*2); c.stroke();
+      c.fillStyle="#8a6a2c"; c.fillRect(x+w/2-3,y+h-40,6,18);
+      // ventanales
+      for(let i=0;i<10;i++){c.fillStyle="rgba(150,215,245,.55)";c.fillRect(x+14+i*28,y+8,20,5);}
+    } else if(s.tipo==="torre"){
+      for(let i=0;i<3;i++){
+        c.fillStyle="#27364a"; c.fillRect(x+14+i*46,y+30,38,42);
+        c.fillStyle="#ff9d7a"; c.fillRect(x+18+i*46,y+34,30,7);
+        c.fillStyle="#3f536d"; c.fillRect(x+18+i*46,y+46,30,20);
+      }
+      c.strokeStyle="#7fa5c4"; c.lineWidth=2; c.beginPath(); c.arc(x+w/2,y+h-18,12,0,Math.PI*2); c.stroke();
+    } else if(s.tipo==="boveda"){
+      for(let i=0;i<4;i++){
+        c.fillStyle="#203247"; c.fillRect(x+14+i*34,y+26,26,46);
+        c.fillStyle="#62d69a"; c.fillRect(x+18+i*34,y+30,18,4);
+        c.fillStyle="#62d69a"; c.fillRect(x+18+i*34,y+40,18,3);
+        c.fillStyle="#162437"; c.fillRect(x+18+i*34,y+50,18,14);
+      }
+      c.fillStyle="#d9c07a"; c.fillRect(x+w/2-16,y+h-18,32,8);
+    } else if(s.tipo==="dormitorio"){
+      for(let i=0;i<5;i++){
+        const by=y+26+i*13;
+        c.fillStyle="#26344a"; c.fillRect(x+12,by,w-24,9);
+        c.fillStyle="#9fb0c8"; c.fillRect(x+16,by+2,22,5);
+        c.fillStyle="#7d8ea8"; c.fillRect(x+w-38,by+2,22,5);
+      }
+    } else if(s.tipo==="almacen"){
+      for(let i=0;i<9;i++){
+        const bx=x+14+(i%3)*50, by=y+26+Math.floor(i/3)*21;
+        c.fillStyle=i%2?"#8a5f2e":"#a57432"; c.fillRect(bx,by,42,17);
+        c.strokeStyle="#5b3c1c"; c.lineWidth=1; c.strokeRect(bx,by,42,17);
+        c.fillStyle="#c89a52"; c.fillRect(bx+4,by+4,34,3);
+      }
+    } else if(s.tipo==="comedor"){
+      for(let i=0;i<3;i++){
+        c.fillStyle="#6b5a2c"; c.beginPath(); c.arc(x+38+i*46,y+h/2+8,16,0,Math.PI*2); c.fill();
+        c.strokeStyle="#c9a24a"; c.lineWidth=2; c.stroke();
+        c.fillStyle="#9aa9bd"; c.fillRect(x+32+i*46,y+h/2+2,12,10);
+      }
+      c.fillStyle="#33465e"; c.fillRect(x+w-40,y+22,28,30);
+      c.fillStyle="#ffb35c"; c.fillRect(x+w-36,y+26,20,8);
+    } else if(s.tipo==="maquinas"){
+      c.strokeStyle="#c46b3c"; c.lineWidth=7;
+      for(let i=0;i<3;i++){c.beginPath();c.moveTo(x+14,y+40+i*42);c.lineTo(x+w-14,y+40+i*42);c.stroke();}
+      for(let i=0;i<4;i++){
+        c.fillStyle="#e08a4b"; c.beginPath(); c.arc(x+44+i*48,y+h/2,12,0,Math.PI*2); c.fill();
+        c.fillStyle="#7a4426"; c.beginPath(); c.arc(x+44+i*48,y+h/2,5,0,Math.PI*2); c.fill();
+      }
+      c.fillStyle="#d9c07a";
+      for(let i=0;i<6;i++) c.fillRect(x+18+i*30,y+h-20,16,5);
+    } else if(s.tipo==="radio"){
+      for(let i=0;i<3;i++){
+        c.strokeStyle="#7aa8c8"; c.lineWidth=2;
+        c.beginPath(); c.arc(x+44+i*56,y+h/2,14+i*4,0,Math.PI*2); c.stroke();
+        c.beginPath(); c.arc(x+44+i*56,y+h/2,6,0,Math.PI*2); c.stroke();
+      }
+      c.fillStyle="#2c3f58"; c.fillRect(x+16,y+h-38,w-32,14);
+      c.fillStyle="#d7b3ff"; c.fillRect(x+22,y+h-34,30,5);
+    } else if(s.tipo==="angar"){
+      c.fillStyle="#d7e2ef"; c.beginPath();
+      c.moveTo(x+26,y+h/2+8); c.lineTo(x+w-30,y+h/2-22); c.lineTo(x+w-30,y+h/2+22); c.closePath(); c.fill();
+      c.fillStyle="#3f7fa8"; c.fillRect(x+64,y+h/2-8,84,14);
+      c.fillStyle="#eaf3fb"; c.fillRect(x+w-46,y+h/2-4,14,8);
+      c.strokeStyle="rgba(160,210,235,.4)"; c.lineWidth=1;
+      c.strokeRect(x+14,y+18,w-28,h-36);
     }
     c.restore();
   }
 
   // ---------- dibujo dinámico ----------
   dibujarFondo() {
-    const c = this.ctx;
+    const c=this.ctx;
     c.save(); c.setTransform(this.dpr,0,0,this.dpr,0,0);
-    const g = c.createRadialGradient(this.W/2,this.H/2,60,this.W/2,this.H/2,Math.max(this.W,this.H));
+    const g=c.createRadialGradient(this.W/2,this.H/2,60,this.W/2,this.H/2,Math.max(this.W,this.H));
     g.addColorStop(0,this.noche?"#070f1e":"#0a1728"); g.addColorStop(1,"#03070f");
     c.fillStyle=g; c.fillRect(0,0,this.W,this.H);
     c.fillStyle="rgba(140,200,235,.22)";
@@ -364,11 +436,11 @@ export class Base {
     c.restore();
   }
   dibujarAlarma() {
-    if (!this.salaAlarma) return;
-    const s = SALAS[this.salaAlarma]; if (!s) return;
+    if(!this.salaAlarma)return;
+    const s=SALAS[this.salaAlarma]; if(!s)return;
     const c=this.ctx;c.save();
     c.strokeStyle=`rgba(255,80,90,${.4+Math.sin(this.t/120)*.25})`;c.lineWidth=5;
-    if(s.forma==="circulo"){c.beginPath();c.arc(s.x,s.y,s.r,0,Math.PI*2);c.stroke();}
+    if(s.forma==="elipse"||s.forma==="circulo"){elipse(c,s.x,s.y,s.rx||s.r,s.ry||s.r);c.stroke();}
     else c.strokeRect(s.x,s.y,s.w,s.h);
     c.restore();
   }
@@ -376,20 +448,19 @@ export class Base {
   dibujarEfectos() {}
   dibujarEntidad(e) {
     const c=this.ctx;
-    c.save();
-    c.translate(e.gx,e.gy);
-    if (e.activo) { c.beginPath();c.arc(0,0,20,0,Math.PI*2);c.fillStyle="rgba(255,200,87,.14)";c.fill(); }
-    try { pintarAvatar(c, e.id || "almirante", e.frame || 0, e.dir || "down", e.emo && this.t < e.emoHasta ? e.emo : "neutral"); }
+    c.save(); c.translate(e.gx,e.gy);
+    if(e.activo){c.beginPath();c.arc(0,0,18,0,Math.PI*2);c.fillStyle="rgba(255,200,87,.13)";c.fill();}
+    try { pintarAvatar(c, e.id||"almirante", e.frame||0, e.dir||"down", e.emo&&this.t<e.emoHasta?e.emo:"neutral"); }
     catch { c.fillStyle="#63e6f0";c.beginPath();c.arc(0,-8,9,0,Math.PI*2);c.fill(); }
-    if (e.sel) { c.strokeStyle="#63e6f0";c.lineWidth=2;c.beginPath();c.arc(0,-6,15,0,Math.PI*2);c.stroke(); }
+    if(e.sel){c.strokeStyle="#63e6f0";c.lineWidth=2;c.beginPath();c.arc(0,-6,15,0,Math.PI*2);c.stroke();}
     c.restore();
   }
   dibujarBurbuja(e) {
-    if (!e.globo || this.t > e.globoHasta) return;
+    if(!e.globo||this.t>e.globoHasta)return;
     const c=this.ctx;c.save();
     c.font="11px Consolas, monospace";c.textAlign="center";
-    const txt=String(e.globo).slice(0,70), w=Math.min(240,c.measureText(txt).width+16);
-    const x=e.gx*this.zoom+this.camX, y=e.gy*this.zoom+this.camY-36;
+    const txt=String(e.globo).slice(0,70),w=Math.min(240,c.measureText(txt).width+16);
+    const x=e.gx*this.zoom+this.camX,y=e.gy*this.zoom+this.camY-36;
     c.setTransform(this.dpr,0,0,this.dpr,0,0);
     c.fillStyle="rgba(6,14,26,.92)";c.fillRect(x-w/2,y-20,w,26);
     c.strokeStyle="rgba(120,200,235,.4)";c.lineWidth=1;c.strokeRect(x-w/2,y-20,w,26);
@@ -402,7 +473,7 @@ export class Base {
     for(const l of this.enlaces){const a=this.entidades.find(e=>e.id===l.de),b=this.entidades.find(e=>e.id===l.a);if(a&&b){c.beginPath();c.moveTo(a.gx,a.gy);c.lineTo(b.gx,b.gy);c.stroke();}}
     c.setLineDash([]);c.restore();
   }
-  dibujarEtiquetas() { /* las etiquetas van en el lienzo estático */ }
+  dibujarEtiquetas() {}
   dibujarHUD() {
     const c=this.ctx;c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);
     c.fillStyle="rgba(140,190,215,.5)";c.font="8px Consolas, monospace";
