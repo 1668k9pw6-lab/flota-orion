@@ -938,7 +938,10 @@ Para pedir una herramienta responde ÚNICAMENTE con este JSON, sin texto adicion
 {"herramienta":"leer","ruta":"C:\\\\ruta\\\\archivo.md","maxLineas":150}
 {"herramienta":"buscar","patron":"texto o regex","ruta":"C:\\\\ruta\\\\carpeta"}
 
-Rutas accesibles: solo la carpeta "datos" de esta instalación y los archivos adjuntos de la misión.
+Rutas accesibles: las que indique el bloque "HERRAMIENTAS DE CÓDIGO / PC" más abajo. Si ese bloque dice que están ACTIVAS, están activas: úsalas antes de opinar.
+Si el encargo pide CREAR UNA CARPETA, responde SOLO con:
+{"herramienta":"pc_mkdir","ruta":"ruta/completa/de/la/carpeta"}
+NUNCA respondas "no tengo permisos" sin haber llamado primero a la herramienta y leído su error real.
 Recibirás el resultado y podrás pedir otra herramienta o dar tu respuesta final.
 
 REGLA CRÍTICA: si el encargo trata de archivos, carpetas o proyectos locales, PRIMERO explora con herramientas.
@@ -972,8 +975,9 @@ dir, tasklist, ipconfig, systeminfo, whoami, hostname, netstat, get-process,
 get-service, get-childitem, get-date, get-volume, get-netadapter, ver, where,
 ping, nslookup, arp, route, tree, type, findstr, get-filehash, wmic, driverquery.
 
-Está prohibido borrar, mover, modificar, descargar o encadenar comandos. Si necesitas algo
-fuera de la lista, explica qué haría falta y por qué, pero no lo intentes.
+Está prohibido borrar, mover, modificar, descargar o encadenar comandos. SÍ está permitido
+crear carpetas con la herramienta pc_mkdir cuando el permiso de código está activo.
+Si necesitas algo fuera de la lista, explica qué haría falta y por qué, pero no lo intentes.
 
 Si el encargo pide ver la pantalla o el estado visual del equipo, usa {"herramienta":"captura"}
 y luego cita la imagen en tu respuesta como [FOTO: /capturas/archivo.png].`;
@@ -1007,6 +1011,8 @@ Pídelas con JSON, sin texto adicional:
 {"herramienta":"pc_editar","ruta":"espacio-trabajo/archivo.js","buscar":"texto exacto","reemplazar":"texto nuevo","todo":false}
 
 REGLAS:
+- Si te piden crear una carpeta, usa pc_mkdir con la ruta completa. En modo pc el
+  Escritorio del usuario está autorizado. No digas que no tienes permisos sin llamarla.
 - Antes de editar, LEE el archivo real y confirma qué vas a cambiar.
 - pc_editar solo reemplaza texto exacto. Si hay varias coincidencias, afina la búsqueda o usa todo=true con cuidado.
 - Nunca borres archivos, ejecutes código ni toques secretos (.env), datos personales, auditorías o dependencias.

@@ -85,7 +85,13 @@ function resolver(ruta, { escribir = false } = {}, accion = "pc_resolver") {
   if (!raices.length) denegar(accion, ruta, "activa el permiso de código en Ajustes.");
   if (typeof ruta !== "string" || !ruta.trim()) denegar(accion, ruta, "ruta vacía");
 
-  const entrada = path.isAbsolute(ruta) ? path.resolve(ruta) : path.resolve(RAIZ, ruta);
+  const relativo = String(ruta).trim().replace(/[\\/]+/g, path.sep);
+  const esLab = relativo.toLowerCase() === "espacio-trabajo" || relativo.toLowerCase().startsWith("espacio-trabajo" + path.sep);
+  const entrada = path.isAbsolute(ruta)
+    ? path.resolve(ruta)
+    : esLab
+      ? path.resolve(ESPACIO, relativo.slice("espacio-trabajo".length).replace(/^[/\\]/, ""))
+      : path.resolve(RAIZ, ruta);
   const root = raices.find((r) => dentro(r, entrada));
   if (!root) denegar(accion, ruta, "ruta fuera de las carpetas permitidas");
   if (protegido(root, entrada)) denegar(accion, ruta, "ruta protegida por seguridad");
