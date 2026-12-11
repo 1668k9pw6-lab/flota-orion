@@ -53,6 +53,7 @@
       "db.js",
       "ajustes.js",
       "proveedores.js",
+      "multimedia.js",
       "tareas.js",
       "herramientas-pc.js",
       "sistema.js",

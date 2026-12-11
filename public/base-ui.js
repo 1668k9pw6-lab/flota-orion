@@ -1,5 +1,5 @@
 // ===== BASE AURORA — interfaz y coreografía =====
-import { Base, SALAS, PUESTOS, ASIENTOS, PUNTOS, DESCRIPCION } from "./base.js";
+import { Base, SALAS, PUESTOS, ASIENTOS, PUNTOS, DESCRIPCION } from "./planta.js";
 import { linea as voz, charla as vozCharla, suelta as vozSuelta } from "./voz.js";
 import { canvasAvatar, canvasRetrato, AVATARES, registrarAvatar, fijarAvatar } from "./avatares.js";
 import { sonar, activarAudio, audioOn, audioActivo } from "./audio.js";
