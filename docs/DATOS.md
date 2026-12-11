@@ -13,13 +13,15 @@ Este documento complementa la política de privacidad con detalles técnicos.
 | Historial de misiones | Motor | `datos/historial.json` | Ninguna |
 | Claves de API | Usuario | `.env` / `datos/proveedores.json` | Solo al proveedor correspondiente |
 | Auditoría | Herramientas locales | `datos/auditoria.log` | Ninguna |
+| Tareas programadas | Usuario | `datos/tareas.json` | Proveedor de IA configurado (al ejecutarse) |
+| Copias de seguridad | Herramientas de código | `datos/backups/` | Ninguna |
 
 ## Bases de la legalidad
 
 - Ejecución del servicio solicitado por el usuario: guardar perfil, preferencias e
   historial local para que la aplicación funcione.
-- Consentimiento del usuario: conectar una API externa, adjuntar archivos y permitir
-  herramientas locales.
+- Consentimiento del usuario: conectar una API externa, adjuntar archivos, permitir
+  herramientas locales y programar tareas que se ejecuten solas.
 
 ## Destinatarios
 
@@ -34,10 +36,17 @@ aplicación no define plazos automáticos de borrado.
 ## Medidas técnicas
 
 - El token de acceso local es opcional y se recomienda en redes compartidas.
-- Las rutas accesibles por herramientas están limitadas a `datos/` y adjuntos.
+- Las rutas accesibles por herramientas están limitadas por el permiso activo: por
+  defecto `datos/` y adjuntos; con permiso `workspace`, `proyecto` o `pc` se amplía
+  según lo que el usuario autorice.
+- Las herramientas de código **no borran archivos ni ejecutan comandos**, y crean una
+  copia en `datos/backups/` antes de cada escritura.
+- Cada acción de herramienta se anota en `datos/auditoria.log` con agente, operación,
+  ruta y resultado.
 - Las claves están fuera del repositorio y se excluyen mediante `.gitignore`.
 - Los perfiles usan `localStorage`; el PIN no sustituye a una cuenta segura.
 - No se usa analítica, cookies de terceros ni telemetría.
+- La app de escritorio escucha solo en `127.0.0.1` y no expone la base a la red.
 
 ## Derechos
 

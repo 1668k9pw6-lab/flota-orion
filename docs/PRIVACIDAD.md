@@ -23,6 +23,8 @@ código.
 | Historial de misiones y eventos | `datos/` en tu ordenador | Mostrar el historial y continuar misiones |
 | Claves de API | `.env` o `datos/proveedores.json` | Llamar a los proveedores que tú elijas |
 | Adjuntos y capturas | `datos/preparados/` y `datos/capturas/` | Procesar archivos que tú aportas |
+| Tareas programadas | `datos/tareas.json` | Guardar la programación, el historial de ejecuciones y el próximo disparo |
+| Copias de archivos modificados | `datos/backups/` | Poder revertir una edición hecha por un agente |
 
 `datos/`, `.env`, `capturas/` y los archivos temporales están excluidos de Git.
 
@@ -37,10 +39,34 @@ externa ni telemetría.
 
 ## 4. Permisos locales
 
-Los agentes pueden listar, leer y buscar archivos solo dentro de la carpeta `datos/`
-de la instalación y de los adjuntos de la misión. Las herramientas de diagnóstico son
-de solo lectura. Las capturas de pantalla solo se toman cuando una misión lo pide.
-Toda la actividad queda registrada en `datos/auditoria.log`.
+Los agentes pueden listar, leer y buscar archivos dentro de las carpetas que tú
+autorizas. Por defecto solo acceden a `datos/` y a los adjuntos de la misión. Las
+herramientas de diagnóstico son de solo lectura. Las capturas de pantalla solo se
+toman cuando una misión lo pide. Toda la actividad queda registrada en
+`datos/auditoria.log`.
+
+### 4.1 Permiso de código / PC
+
+El permiso **PERMISO DE CÓDIGO / PC** (Ajustes) amplía ese alcance en cuatro
+niveles: `off` (sin acceso, valor por defecto), `workspace` (solo
+`espacio-trabajo/`), `proyecto` (la raíz de la instalación, excluyendo `.env`,
+`datos/`, `.git`, dependencias y compilaciones) y `pc` (proyecto, espacio de trabajo
+y las rutas extra que indiques en `FLOTA_RUTAS_PERMITIDAS`).
+
+Cuando está activo, los agentes pueden **crear y modificar archivos** de código. El
+programa **no borra archivos ni ejecuta comandos** por esa vía. Antes de cada
+escritura se guarda una copia en `datos/backups/` y la operación queda anotada en
+`datos/auditoria.log` con el agente responsable.
+
+Esto significa que una orden mal escrita puede alterar tus archivos de trabajo.
+Revisa el alcance antes de activarlo y usa `workspace` si no necesitas más.
+
+### 4.2 Tareas programadas
+
+Una tarea programada se ejecuta sola, sin que la interfaz esté abierta, con el mismo
+permiso que esté activo en ese momento. Si subes el permiso de código después de
+programar una tarea, esa tarea también podrá escribir archivos. Las instrucciones
+que guardes en cada tarea se envían al proveedor de IA igual que una orden manual.
 
 ## 5. Retención y borrado
 
@@ -50,7 +76,8 @@ Los datos permanecen hasta que los borras. Para eliminarlos:
 2. Borra los datos del sitio desde las herramientas del navegador para limpiar
    `localStorage` y la caché del service worker.
 3. Detén el servidor y elimina la carpeta `datos/` si quieres borrar historial,
-   claves guardadas desde la interfaz, adjuntos y capturas.
+   claves guardadas desde la interfaz, adjuntos, capturas, **tareas programadas** y
+   **copias de seguridad de archivos modificados**.
 4. Elimina `.env` si contiene tus claves.
 
 ## 6. Menores

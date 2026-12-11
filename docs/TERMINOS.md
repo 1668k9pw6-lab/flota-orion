@@ -31,18 +31,32 @@ de seguridad.
 
 ## 4. Herramientas locales
 
-Las herramientas de archivo y diagnóstico están limitadas a la carpeta `datos/` de la
-instalación y a los adjuntos de la misión. El uso indebido de un sistema propio es
-responsabilidad de quien ejecuta la aplicación.
+Por defecto, las herramientas de archivo y diagnóstico están limitadas a la carpeta
+`datos/` de la instalación y a los adjuntos de la misión. Si habilitas **PERMISO DE
+CÓDIGO / PC**, los agentes pueden crear y modificar archivos dentro del alcance que
+hayas autorizado, y las **tareas programadas** pueden repetir esas operaciones sin
+tu intervención directa.
 
-## 5. Sin garantía
+El uso indebido de un sistema propio es responsabilidad de quien ejecuta la
+aplicación. Antes de activar permisos amplios, haz una copia de seguridad de tus
+archivos de trabajo: el programa genera copias en `datos/backups/`, pero no sustituye
+a un sistema de versiones.
+
+## 5. Apps de escritorio y móvil
+
+La app de escritorio es un contenedor que ejecuta el mismo servidor local en tu
+equipo. El APK de Android es una envoltura WebView que **no incluye el servidor**: se
+conecta a la base que tengas en tu PC o a un enlace público. Si expones el puerto a
+internet, usa `FLOTA_TOKEN` y no compartas ese enlace.
+
+## 6. Sin garantía
 
 El software se entrega «tal cual», sin garantías de cualquier tipo. En la medida
 permitida por la ley, los autores no responden por daños derivados del uso del
 software, de servicios de terceros o de decisiones tomadas con resultados generados
 por IA.
 
-## 6. Cambios
+## 7. Cambios
 
 Puedes actualizar o modificar estos términos en tu copia del proyecto. Los cambios
 de este documento se registran con su fecha.
