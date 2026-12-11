@@ -143,3 +143,34 @@
 /* ---------- 6. FOCO POR SALA al pasar el mouse (v2) ---------- */
 .stage.foco #mapa{opacity:1}
 .stage.foco[data-foco] #mapa{filter:drop-shadow(0 26px 46px rgba(0,0,0,.62)) saturate(.72) brightness(.72)}
+
+/* ---------- 7. FONDO COHERENTE ----------
+   Un solo fondo para el escenario y los modales: azul profundo con rejilla
+   técnica muy tenue. Antes el modal difuminaba el mapa y quedaba un fondo
+   grisáceo sin relación con la planta naval. */
+.stage{
+  background:
+    radial-gradient(ellipse at 50% 42%,rgba(21,48,74,.55) 0,rgba(7,17,30,.92) 56%,#030710 100%),
+    linear-gradient(rgba(99,230,240,.028) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(99,230,240,.028) 1px,transparent 1px);
+  background-size:auto,48px 48px,48px 48px;
+}
+.modal{
+  background:radial-gradient(circle at 50% 38%,rgba(10,24,42,.96),rgba(3,7,14,.985));
+  backdrop-filter:none;
+}
+.modal::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:
+    linear-gradient(rgba(99,230,240,.035) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(99,230,240,.035) 1px,transparent 1px);
+  background-size:48px 48px;
+  mask-image:radial-gradient(circle at 50% 45%,#000 30%,transparent 78%);
+}
+.modal-box{
+  border:1px solid rgba(160,205,235,.18);
+  box-shadow:0 30px 90px #000b,0 0 0 1px rgba(99,230,240,.06) inset;
+}
+.modal-head{background:linear-gradient(180deg,rgba(99,230,240,.07),rgba(99,230,240,.02))}
+.modal-foot{background:rgba(3,8,15,.72)}
+

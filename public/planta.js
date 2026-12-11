@@ -461,11 +461,13 @@ export class Base {
   // ---------- dibujo dinámico ----------
   dibujarFondo() {
     const c=this.ctx;
-    c.save(); c.setTransform(this.dpr,0,0,this.dpr,0,0);
-    const g=c.createRadialGradient(this.W/2,this.H/2,60,this.W/2,this.H/2,Math.max(this.W,this.H));
-    g.addColorStop(0,this.noche?"#070f1e":"#0a1728"); g.addColorStop(1,"#03070f");
-    c.fillStyle=g; c.fillRect(0,0,this.W,this.H);
-    c.fillStyle="rgba(140,200,235,.22)";
+    // El fondo lo pone .stage en CSS: una sola fuente, sin gradientes
+    // contrapuestos. El lienzo solo se limpia y deja tenues referencias.
+    c.save();
+    c.setTransform(1,0,0,1,0,0);
+    c.clearRect(0,0,this.cv.width,this.cv.height);
+    c.setTransform(this.dpr,0,0,this.dpr,0,0);
+    c.fillStyle="rgba(140,200,235,.12)";
     for(let i=0;i<70;i++){const x=(i*137)%this.W,y=(i*311)%this.H;c.fillRect(x,y,1,1);}
     c.restore();
   }

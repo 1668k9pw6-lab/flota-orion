@@ -160,6 +160,17 @@ function crear(ruta, contenido, agente) {
   return `Archivo creado: ${path.relative(RAIZ, abs)}`;
 }
 
+function crearCarpeta(ruta, agente) {
+  const { abs } = resolver(ruta, { escribir: true }, "pc_mkdir");
+  if (fs.existsSync(abs)) {
+    auditar(agente, "pc_mkdir", ruta, "YA EXISTIA");
+    return `La carpeta ya existe: ${path.relative(RAIZ, abs)}`;
+  }
+  fs.mkdirSync(abs, { recursive: true });
+  auditar(agente, "pc_mkdir", ruta, "OK");
+  return `Carpeta creada: ${path.relative(RAIZ, abs)}`;
+}
+
 function editar(ruta, buscar, reemplazar, todo, agente) {
   const { abs } = resolver(ruta, { escribir: true }, "pc_editar");
   if (!fs.existsSync(abs)) throw new Error("archivo no encontrado");
@@ -189,4 +200,4 @@ function estado() {
   };
 }
 
-module.exports = { listar, leer, crear, editar, estado, resolver, auditar, ESPACIO };
+module.exports = { listar, leer, crear, crearCarpeta, editar, estado, resolver, auditar, ESPACIO };

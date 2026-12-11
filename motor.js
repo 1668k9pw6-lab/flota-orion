@@ -917,6 +917,8 @@ function ejecutarHerramienta(nombre, args, agenteId = "", ctx = {}) {
         return HERRAMIENTAS_PC.leer(args.ruta, args.maxLineas || 200, agenteId);
       case "pc_crear":
         return HERRAMIENTAS_PC.crear(args.ruta, args.contenido, agenteId);
+      case "pc_mkdir":
+        return HERRAMIENTAS_PC.crearCarpeta(args.ruta, agenteId);
       case "pc_editar":
         return HERRAMIENTAS_PC.editar(args.ruta, args.buscar, args.reemplazar, !!args.todo, agenteId);
       default:
@@ -1001,6 +1003,7 @@ Pídelas con JSON, sin texto adicional:
 {"herramienta":"pc_listar","ruta":"espacio-trabajo"}
 {"herramienta":"pc_leer","ruta":"espacio-trabajo/archivo.js","maxLineas":150}
 {"herramienta":"pc_crear","ruta":"espacio-trabajo/nuevo.js","contenido":"..."}
+{"herramienta":"pc_mkdir","ruta":"C:\\\\Users\\\\1668k\\\\Desktop\\\\hola"}
 {"herramienta":"pc_editar","ruta":"espacio-trabajo/archivo.js","buscar":"texto exacto","reemplazar":"texto nuevo","todo":false}
 
 REGLAS:
