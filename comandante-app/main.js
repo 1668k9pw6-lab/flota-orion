@@ -43,8 +43,10 @@ const ORB = 96;
 const PANEL_ANCHO = 428;
 const PANEL_ALTO = 560;
 
-app.disableHardwareAcceleration();
-app.commandLine.appendSwitch("disable-gpu");
+// OJO: no desactivar la GPU. En Windows las ventanas transparentes (la burbuja)
+// se quedan invisibles si Chromium no tiene composición por GPU. El aviso
+// "GetGpuDriverOverlayInfo" es inofensivo y se ignora solo.
+app.commandLine.appendSwitch("ignore-gpu-blocklist");
 app.commandLine.appendSwitch("no-sandbox");
 
 // Traza en %TEMP%\comandante-orion.log: el ejecutable gráfico no tiene consola
@@ -207,6 +209,7 @@ function crearVentana() {
   ventana.loadFile(path.join(__dirname, "index.html"));
   ventana.setAlwaysOnTop(true, "floating");
   ventana.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  traza("ventana creada", c, "visible=", ventana.isVisible());
   ventana.on("closed", () => { ventana = null; });
   ventana.on("blur", () => {
     // si se cierra el panel por perder el foco, la burbuja queda sola
@@ -223,7 +226,9 @@ function mostrar(abrirPanel = false) {
   if (!ventana) crearVentana();
   panelAbierto = abrirPanel;
   ajustarTamano();
-  ventana.showInactive();
+  if (ventana.isVisible()) ventana.showInactive();
+  else ventana.show();
+  traza("mostrar", "panel=", abrirPanel, "visible=", ventana.isVisible());
   if (abrirPanel) {
     ventana.focus();
     avisar({ tipo: "panel", abierto: true });
@@ -399,10 +404,11 @@ if (!yaCorre) {
     crearBandeja();
     if (activo) {
       registrarAtajo();
-      ventana.showInactive();
+      ventana.show(); // showInactive no basta en Windows con ventanas transparentes
     } else {
       ventana.hide();
     }
+    traza("arranque visible=", ventana.isVisible(), "bounds=", ventana.getBounds());
     asegurarServidor();
   }).catch((e) => traza("whenReady falló", String(e)));
 }
