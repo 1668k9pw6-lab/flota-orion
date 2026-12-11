@@ -2277,8 +2277,8 @@ async function iniciar() {
     const delta = Math.max(-120, Math.min(120, ev.deltaY));
     motor.zoomEn(Math.exp(-delta * 0.002), p.x, p.y);
   }, { passive: false });
+}
 
-  
 // ---------- coreografía de entrega de misión ----------
 function prepararEntregaMision() {
   if (!motor) return;
@@ -3104,6 +3104,5 @@ function conectarVoz() {
   setInterval(cargarResumen, 30000);
   revisarProveedores();
   setInterval(actualizarClavesHUD, 45000);
-}
 
 boot();

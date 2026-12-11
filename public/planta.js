@@ -143,7 +143,47 @@ export class Base {
   }
   setPanel(on) { this.panelAbierto = !!on; this.encajar(); }
   setLluvia(on) { this.lluvia = !!on; }
-  centrar() { this.encajar(); }
+  centrarSala(id) {
+    const s = SALAS[id];
+    if (!s) return;
+    const x = s.forma === "rect" ? s.x + s.w/2 : s.x;
+    const y = s.forma === "rect" ? s.y + s.h/2 : s.y;
+    this.zoomT = Math.max(this.zoomT, 1.15);
+    this.camTX = this.W/2 - x*this.zoomT;
+    this.camTY = this.H/2 - y*this.zoomT;
+    this.limitarCam();
+  }
+  centrar() { this.encajar(); this.limitarCam(); }
+  limitarCam() {
+    const z = this.zoomT, pad = 24;
+    const minX = Math.min(this.W/2, this.W - W*z - pad);
+    const maxX = Math.max(this.W/2, pad);
+    const minY = Math.min(this.H/2, this.H - H*z - pad);
+    const maxY = Math.max(this.H/2, pad);
+    this.camTX = Math.max(minX, Math.min(maxX, this.camTX));
+    this.camTY = Math.max(minY, Math.min(maxY, this.camTY));
+  }
+  zoomEn(factor, sx = this.W / 2, sy = this.H / 2) {
+    const z0 = this.zoomT;
+    const z1 = Math.max(this.zoomMin, Math.min(2.6, z0 * Math.max(0.78, Math.min(1.28, factor))));
+    if (Math.abs(z1 - z0) < 0.0001) return;
+    const wx = (sx - this.camTX) / z0, wy = (sy - this.camTY) / z0;
+    this.zoomT = z1;
+    this.camTX = sx - wx * z1; this.camTY = sy - wy * z1;
+    this.limitarCam();
+  }
+  zoomIn() { this.zoomEn(1.18); }
+  zoomOut() { this.zoomEn(1 / 1.18); }
+  pan(dx, dy) {
+    this.camTX += dx; this.camTY += dy;
+    this.limitarCam();
+    this.camX = this.camTX; this.camY = this.camTY;
+  }
+  alarmaSala(id, ms = 6000) { this.salaAlarma = { id, hasta: this.t + ms, inicio: this.t }; }
+  entregarSobre(de, a, ms = 6500) {
+    this.entrega = { de, a, inicio: this.t, hasta: this.t + ms };
+    this.alarmaSala("reunion", ms + 1600);
+  }
   centrarAgente(id) {
     const e = this.entidades.find((k) => k.id === id);
     if (!e) return;
@@ -437,7 +477,9 @@ export class Base {
   }
   dibujarAlarma() {
     if(!this.salaAlarma)return;
-    const s=SALAS[this.salaAlarma]; if(!s)return;
+    if (this.salaAlarma.hasta && this.t > this.salaAlarma.hasta) { this.salaAlarma = null; return; }
+    const id = typeof this.salaAlarma === "string" ? this.salaAlarma : this.salaAlarma.id;
+    const s=SALAS[id]; if(!s)return;
     const c=this.ctx;c.save();
     c.strokeStyle=`rgba(255,80,90,${.4+Math.sin(this.t/120)*.25})`;c.lineWidth=5;
     if(s.forma==="elipse"||s.forma==="circulo"){elipse(c,s.x,s.y,s.rx||s.r,s.ry||s.r);c.stroke();}
