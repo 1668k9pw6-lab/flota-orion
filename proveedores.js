@@ -308,10 +308,35 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function clasificarError(mensaje, status) {
   const m = String(mensaje || "");
-  const cuota = /free-models-per-day|free.*limit|insufficient.*quota|quota|exceeded.*limit|credit/i.test(m) || status === 402;
-  const claveMala = status === 401 || status === 403 || /invalid.*api.*key|no auth|unauthorized/i.test(m);
+  // "This request's maximum cost exceeds your available credits" NO significa que
+  // la clave esté agotada: significa que max_tokens pedía más de lo que cabe en el
+  // saldo. Ese caso se resuelve bajando el techo, no retirando la clave una hora.
+  // OpenRouter usa dos redacciones distintas para el mismo problema:
+  //   "This request's maximum cost exceeds your available credits"
+  //   "This request would exceed your available credits"
+  // Tres redacciones distintas del mismo problema (pedir más salida de la que
+  // cabe en el saldo). Ninguna significa que la clave esté agotada:
+  //   "This request's maximum cost exceeds your available credits"
+  //   "This request would exceed your available credits"
+  //   "This request requires more credits, or fewer max_tokens. You requested up to N"
+  const costoMaximo =
+    /maximum cost exceeds|would exceed your available credits|exceed your available credits/i.test(m) ||
+    /requires more credits|fewer max_tokens|you requested up to|max_tokens.*too large|lower max_tokens/i.test(m);
+  const claveMala = status === 401 || /invalid.*api.*key|no auth|unauthorized/i.test(m);
+  // Saldo insuficiente (403): la clave es válida, simplemente no alcanza para este
+  // pedido. Se distingue de una clave inválida (401) y de una cuota agotada.
+  const sinSaldo = status === 403 && !claveMala;
+  // Tope del plan gratuito: OpenRouter limita el prompt total, no el saldo.
+  // "Prompt tokens limit exceeded: 1586 > 984". No es clave mala ni cuota diaria:
+  // se resuelve enviando menos contexto, así que se distingue para que el motor
+  // pueda recortar el prompt en vez de rendirse.
+  const promptLargo = /prompt tokens limit exceeded|prompt.*too long|context.*exceed/i.test(m);
+  // "given your current in-flight requests" = hay otra petición en curso ocupando
+  // el saldo. No es cuota agotada ni costo excesivo: hay que esperar y reintentar.
+  const enVuelo = /in-?flight/i.test(m);
+  const cuota = !costoMaximo && !promptLargo && (/free-models-per-day|free.*limit|insufficient.*quota|quota|exceeded.*limit|credit/i.test(m) || status === 402);
   const reintentable = status === 429 || status === 503 || status === 502 || /rate|limit|busy|overload|timeout|in-flight/i.test(m);
-  return { cuota, claveMala, reintentable, status };
+  return { cuota, claveMala, reintentable: reintentable || enVuelo, costoMaximo, enVuelo, sinSaldo, promptLargo, status };
 }
 
 async function llamarCandidato(cand, mensajes, sistema, maxTokens, temperatura, timeoutMs) {
@@ -349,10 +374,24 @@ async function llamarCandidato(cand, mensajes, sistema, maxTokens, temperatura, 
       err.cuota = cls.cuota;
       err.claveMala = cls.claveMala;
       err.reintentable = cls.reintentable;
+      err.costoMaximo = !!cls.costoMaximo; // el llamador puede reintentar con menos tokens
+      err.enVuelo = !!cls.enVuelo;         // otra petición en curso: esperar y reintentar
+      // 403 = saldo insuficiente: la clave NO está mala ni agotada por cuota.
+      // Marcarla como cuota la retiraba una hora y la flota se quedaba sin proveedor.
+      err.sinSaldo = !!cls.sinSaldo;
+      err.promptLargo = !!cls.promptLargo;
+      err.cuota = cls.cuota && !cls.sinSaldo;
       if (cls.cuota || cls.claveMala) {
         // cuota agotada o clave inválida: sacar de circulación un rato
         const reset = Number(data?.error?.metadata?.headers?.["X-RateLimit-Reset"] || 0);
         rt.agotadaHasta = reset > Date.now() ? reset : Date.now() + (cls.claveMala ? 6 * 3600_000 : 3600_000);
+      }
+      // Un error de "costo máximo" no dice nada malo de la clave: la clave sirve,
+      // solo se pidió demasiado. Marcarla como mala dejaría la flota sin proveedor
+      // justo cuando se necesita reintentar con menos tokens.
+      if (cls.costoMaximo || cls.enVuelo || cls.sinSaldo || cls.promptLargo) {
+        rt.ultimoError = msg.slice(0, 160);
+        throw err;
       }
       rt.fallos += 1;
       rt.ultimoError = msg.slice(0, 160);
@@ -371,6 +410,7 @@ async function llamarCandidato(cand, mensajes, sistema, maxTokens, temperatura, 
     rt.usos += 1;
     rt.ok = true;
     rt.ultimoError = "";
+    const motivo = data?.choices?.[0]?.finish_reason || "";
     return {
       texto: String(contenido).trim(),
       modelo: data.model || prov.modelo,
@@ -378,6 +418,11 @@ async function llamarCandidato(cand, mensajes, sistema, maxTokens, temperatura, 
       proveedor: prov.id,
       proveedorNombre: prov.nombre,
       clave: clave.etiqueta || `clave-${cand.indice + 1}`,
+      // "length" = la respuesta se cortó por max_tokens. El llamador lo necesita
+      // para no tomar un JSON de herramienta a medias como respuesta final.
+      truncado: motivo === "length",
+      motivo,
+      maxTokens,
     };
   } catch (e) {
     if (e.name === "AbortError") {
@@ -406,6 +451,8 @@ async function llamar(sistema, mensajes, { maxTokens = 2000, temperatura = 0.6, 
   }
 
   let ultimo = null;
+  let huboSaldo = false;
+  let huboPromptLargo = false;
   const vistos = new Set();
   let vueltas = 0;
 
@@ -421,6 +468,14 @@ async function llamar(sistema, mensajes, { maxTokens = 2000, temperatura = 0.6, 
         return await llamarCandidato(cand, mensajes, sistema, maxTokens, temperatura, timeoutMs);
       } catch (e) {
         ultimo = e;
+        if (e.costoMaximo || e.sinSaldo) huboSaldo = true;
+        if (e.promptLargo) huboPromptLargo = true;
+        // Hay otra petición en curso ocupando el saldo: se espera y se reintenta
+        // la MISMA clave, porque la clave no tiene nada de malo.
+        if (e.enVuelo) {
+          await esperar(1500 * (intento + 1));
+          continue;
+        }
         if (e.cuota || e.claveMala) break;           // clave muerta: siguiente
         if (!e.reintentable) break;                   // error de modelo: siguiente proveedor
         await esperar([900, 2200][intento] || 2200);
@@ -428,11 +483,39 @@ async function llamar(sistema, mensajes, { maxTokens = 2000, temperatura = 0.6, 
     }
   }
 
+  // El error de costo máximo se propaga tal cual (con su bandera) para que el
+  // llamador pueda reintentar con menos tokens en vez de rendirse.
+  if (ultimo && (ultimo.costoMaximo || ultimo.sinSaldo || ultimo.promptLargo)) throw ultimo;
+
+  // Si hubo CUALQUIER rechazo por saldo en el recorrido, ese es el motivo real:
+  // se propaga con su bandera en lugar de disfrazarlo de "cuota agotada". Si no,
+  // el llamador deja de bajar el techo y la misión muere sin intentar más.
+  if (huboSaldo) {
+    const err = new Error(ultimo ? ultimo.message : "Sin saldo suficiente en el proveedor.");
+    err.costoMaximo = true;
+    err.sinSaldo = true;
+    throw err;
+  }
+  if (huboPromptLargo) {
+    const err = new Error(ultimo ? ultimo.message : "El prompt excede el límite del plan gratuito.");
+    err.promptLargo = true;
+    throw err;
+  }
+
+  // "Todas las claves fallaron o agotaron su cuota" se lanza cuando ninguna clave
+  // quedó disponible. Pero si el motivo real fue un rechazo por saldo (403),
+  // disfrazarlo de cuota hace que el llamador deje de bajar el techo y la misión
+  // muere. Por eso el error de cuota conserva la bandera de costo.
   if (ultimo && /clave|cuota|key|rate|limit|quota|credit/i.test(ultimo.message)) {
-    throw new Error(
+    const err = new Error(
       `Todas las claves fallaron o agotaron su cuota. ${proximoReinicio() ? "Se reinician: " + proximoReinicio() + "." : ""} ` +
       `Añade otra API en Ajustes → Proveedores. Último error: ${ultimo.message}`
     );
+    err.cuota = true;
+    err.costoMaximo = !!ultimo.costoMaximo;
+    err.sinSaldo = !!ultimo.sinSaldo;
+    err.enVuelo = !!ultimo.enVuelo;
+    throw err;
   }
   throw new Error(ultimo ? ultimo.message : "Ningún proveedor respondió");
 }
@@ -570,6 +653,7 @@ function fijarModelo(provId, modelo, respaldos) {
 module.exports = {
   CATALOGO,
   MODELOS_VISION,
+  __clasificarError: clasificarError,
   llamar,
   llamarMultimodal,
   elegir,

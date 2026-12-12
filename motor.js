@@ -953,6 +953,15 @@ Recibirás el resultado y podrás pedir otra herramienta o dar tu respuesta fina
 REGLA CRÍTICA: si el encargo trata de archivos, carpetas o proyectos locales, PRIMERO explora con herramientas.
 Nunca inventes contenido de archivos que no has leído. Si no encontraste nada, dilo explícitamente.
 
+REGLA DE ACCIÓN (más importante que explorar):
+- Si el encargo pide CREAR, GUARDAR, ESCRIBIR o GENERAR algo, tu PRIMERA herramienta
+  debe ser de escritura (pc_crear / pc_mkdir / pc_exe_mensaje). No listes, no leas,
+  no "verifiques si existe" antes. pc_crear ya falla solo si el archivo existe.
+- Nunca respondas "voy a", "procederé", "primero verificaré" y termines ahí. Eso es un fallo.
+- Si te piden un juego, un script o un programa: escribe el código COMPLETO dentro de
+  pc_crear en una sola llamada. No pidas permiso, no lo describas, no lo resumas.
+- Después de escribir, puedes listar para confirmar. Confirmar no sustituye crear.
+
 REGLAS DE ENTREGA (el sistema verifica esto):
 - Si la tarea es una ACCIÓN (crear, guardar, escribir, ejecutar, verificar, revisar), DEBES llamar a al menos una herramienta. Una respuesta que solo dice "no puedo", "no tengo permisos" o "lo haré" se marca COMO FALLIDA.
 - Reporta la ruta exacta y el resultado literal de la herramienta. Ejemplo: "EVIDENCIA: pc_mkdir → Carpeta creada: ...".
@@ -1044,11 +1053,123 @@ REGLAS:
 
 const PROVEEDORES = require("./proveedores.js");
 
+// OpenRouter rechaza una petición si su costo MÁXIMO posible supera el saldo:
+// "This request's maximum cost exceeds your available credits". Con saldo bajo,
+// pedir 2000 tokens de salida tumba la misión entera aunque la respuesta sea corta.
+// Aquí se reintenta con un techo menor antes de dar la clave por agotada.
+
+// ---------------- llamada al modelo con degradación por saldo ----------------
+// Escalera completa. Antes solo bajaba hasta 400 y, con un prompt de 6 KB, el
+// saldo apenas alcanzaba para ~250 tokens de salida: la misión moría con
+// "maximum cost exceeds your available credits" aunque hubiera saldo mínimo.
+const TOPES_SALIDA = [2000, 1200, 800, 600, 400, 300, 200, 160, 120, 90];
+
+// Techo de salida asequible. OpenRouter cobra según el prompt MÁS el máximo de
+// salida, así que con saldo bajo se rechazan peticiones grandes sin importar el
+// tope. Se recuerda el último tope que funcionó para no repetir 6 rechazos por
+// llamada, y se olvida al minuto (el saldo puede cambiar).
+let TOPE_BUENO = 0;
+let TOPE_BUENO_MS = 0;
+function recordarTope(tope) {
+  TOPE_BUENO = tope;
+  TOPE_BUENO_MS = Date.now();
+}
+function escaleraPara(maxTokens) {
+  const lista = [...new Set([maxTokens, ...TOPES_SALIDA.filter((t) => t < maxTokens)])];
+  if (TOPE_BUENO && Date.now() - TOPE_BUENO_MS < 60_000) {
+    // arranca en el último tope que funcionó y sigue bajando desde ahí
+    return [...new Set([TOPE_BUENO, ...lista.filter((t) => t <= TOPE_BUENO)])];
+  }
+  return lista;
+}
+
+const esperar = (ms) => new Promise((res) => setTimeout(res, ms));
+
 async function llamarModelo(modelo, sistema, mensajes, { maxTokens = 2000, temperatura = 0.6 } = {}) {
   verificarPresupuesto();
   void modelo; // el modelo lo define el proveedor configurado
 
-  const r = await PROVEEDORES.llamar(sistema, mensajes, { maxTokens, temperatura });
+  const escalera = escaleraPara(maxTokens);
+  let ultimoError = null;
+  let r = null;
+  let sistemaActual = sistema;
+  let recortado = 0;
+  for (const tope of escalera) {
+    try {
+      r = await PROVEEDORES.llamar(sistemaActual, mensajes, { maxTokens: tope, temperatura });
+      recordarTope(tope);
+      break;
+    } catch (e) {
+      ultimoError = e;
+      // solo se reduce cuando el problema es el costo máximo, no un fallo de red.
+      // OJO: el aviso de "in-flight requests" llega cuando ya hay una petición en
+      // vuelo; reducir el tope no sirve, hay que reintentar el mismo tope.
+      if (e.enVuelo) {
+        let resuelto = false;
+        for (let k = 0; k < 4 && !resuelto; k++) {
+          await esperar(2000 * (k + 1));
+          try {
+            r = await PROVEEDORES.llamar(sistema, mensajes, { maxTokens: tope, temperatura });
+            resuelto = true;
+          } catch (e2) {
+            ultimoError = e2;
+            if (!e2.enVuelo) break;
+          }
+        }
+        if (resuelto) break;
+        continue;
+      }
+      if (e.costoMaximo || e.sinSaldo) continue;
+      // El plan gratuito limita el prompt total ("Prompt tokens limit exceeded").
+      // Se resuelve enviando menos texto: se recorta el instructivo largo del
+      // sistema y se reintenta el MISMO tope. Un prompt más corto además cabe
+      // mejor en el saldo.
+      if (e.promptLargo && recortado < 3) {
+        recortado++;
+        sistemaActual = sistemaActual.slice(0, Math.max(1200, Math.floor(sistemaActual.length * 0.55)));
+        escalera.unshift(tope);
+        continue;
+      }
+      // Cuota disfrazada: si el mensaje menciona saldo/créditos, también se baja
+      // el techo. Solo un agotamiento real de free-tier debe abortar.
+      if (e.cuota && !/credit|saldo|max_tokens|fewer/i.test(String(e.message || ""))) throw e;
+      if (!/maximum cost|credits|cuota|insufficient|fewer max_tokens|requested up to/i.test(String(e.message || ""))) throw e;
+    }
+  }
+  if (!r) {
+    // Sin saldo real: se devuelve un aviso claro en vez de un error criptico.
+    // El usuario necesita saber que el problema es la cuenta, no la app.
+    if (ultimoError && (ultimoError.costoMaximo || ultimoError.sinSaldo)) {
+      const m = String(ultimoError.message || "");
+      const puede = m.match(/can only afford\s+(\d+)/i);
+      const err = new Error(
+        puede
+          ? `SALDO AGOTADO: la cuenta de OpenRouter solo alcanza para ${puede[1]} tokens de salida. Recarga créditos en openrouter.ai/settings/credits (mínimo 5 USD) o usa una clave con saldo.`
+          : `SALDO AGOTADO en el proveedor: ${m.slice(0, 160)}`
+      );
+      err.sinSaldo = true;
+      err.costoMaximo = true;
+      throw err;
+    }
+    throw ultimoError || new Error("sin respuesta del proveedor");
+  }
+
+  // Si la respuesta se cortó por max_tokens y quedó un JSON de herramienta a
+  // medias, se reintenta UNA vez con más espacio. Escribir un juego completo no
+  // cabe en 800 tokens, y cortarlo hace que la herramienta nunca se ejecute.
+  // Con saldo bajo ampliar el techo es IMPOSIBLE (cuesta más de lo que hay), así
+  // que solo se intenta si el mensaje es pequeño; si no, se desperdician dos
+  // peticiones y el saldo se agota antes de llegar a un tope asequible.
+  const tamano = JSON.stringify(mensajes).length + String(sistema || "").length;
+  if (r.truncado && tamano < 4500 && /\{\s*"herramienta"/.test(r.texto) && !/\}\s*$/.test(r.texto.trim())) {
+    try {
+      const amplio = await PROVEEDORES.llamar(sistema, mensajes, {
+        maxTokens: Math.min(4000, Math.max(2000, maxTokens * 2)),
+        temperatura,
+      });
+      if (!amplio.truncado || amplio.texto.length > r.texto.length) r = amplio;
+    } catch { /* sin saldo para ampliar: el bucle del agente pide reenviar */ }
+  }
 
   const costo = estimarCosto(r.modelo, r.tokens);
   USO.gastado += costo;
@@ -1062,6 +1183,13 @@ async function llamarModelo(modelo, sistema, mensajes, { maxTokens = 2000, tempe
     clave: r.clave,
     proveedor: r.proveedor,
     proveedorNombre: r.proveedorNombre,
+    truncado: !!r.truncado,
+    motivo: r.motivo || "",
+    // Un JSON de herramienta cortado se recupera aunque ya se haya reintentado:
+    // el modelo suele devolver el mismo prefijo, así que "reintentar igual" no
+    // arregla nada. Lo que sí sirve es guardar lo que alcanzó a escribir.
+    pedidoCortado: /\{\s*"herramienta"\s*:\s*"pc_(crear|editar)"[\s\S]*"contenido"\s*:\s*"/.test(r.texto) &&
+      !/\}\s*$/.test(r.texto.trim()),
   };
 }
 
@@ -1107,32 +1235,92 @@ CÓMO HABLAS Y ESCRIBES:
     ? `${sistemaBase}\n\nRECUERDOS DE MISIONES ANTERIORES (úsalos para mejorar, no los repitas):\n${recuerdos}\n\nAplica tu MEJORA ACTIVA en esta entrega.`
     : sistemaBase) + ESTILO;
 
+  if (process.env.AURORA_DEBUG_PROMPT === "1") {
+    require("fs").writeFileSync(
+      require("path").join(require("os").tmpdir(), `prompt-${id}.txt`),
+      sistemaFinal, "utf8"
+    );
+  }
+
   let mensajesActuales = [...mensajes];
   let r = null;
   let herramientasUsadas = 0;
   let tokensTotal = 0;
   let costoTotal = 0;
 
-  for (let ronda = 0; ronda < 4; ronda++) {
+  // El modelo tiende a "explorar primero" y se queda sin rondas antes de
+  // escribir nada (M-0022/M-0023). Si el encargo es una acción de escritura,
+  // se le exige la herramienta de escritura desde la primera ronda.
+  const pideEscritura = /\b(crea|crear|creá|guarda|guardar|escribe|escribir|genera|generar|haz|hacer|arma|armar|programa|programar|construye)\b/i.test(encargo);
+  let nudgeEscritura = false;
+
+  let jsonCortado = 0;
+  let ultimoResultado = "";
+
+  for (let ronda = 0; ronda < 6; ronda++) {
     r = await llamarModelo(agente.modelo, sistemaFinal, mensajesActuales);
     tokensTotal += r.tokens || 0;
     costoTotal += r.costo || 0;
 
     // ¿pidió una herramienta?
     const pedido = extraerPedidoHerramienta(r.texto);
+
+    // JSON de herramienta a medias (se cortó la respuesta). Si se acepta como
+    // respuesta final, el informe acaba mostrando código crudo y el archivo
+    // nunca se crea. Se le pide reenviarlo más compacto.
+    const pareceJson = /\{\s*"herramienta"/.test(r.texto);
+    if (!pedido && pareceJson && jsonCortado < 2) {
+      jsonCortado++;
+      mensajesActuales = [
+        ...mensajesActuales,
+        { role: "assistant", content: r.texto.slice(0, 400) },
+        {
+          role: "user",
+          content: "Tu JSON quedó incompleto (se cortó). Reenvíalo COMPLETO en una sola línea, sin comentarios ni texto alrededor. Si el contenido es muy largo, recórtalo a lo esencial para que quepa.",
+        },
+      ];
+      continue;
+    }
+
     if (!pedido || !conHerramientas) break;
 
     herramientasUsadas++;
     const resultado = await ejecutarHerramienta(pedido.herramienta, pedido, id, { prep });
+    const escribio = /^pc_(crear|editar|mkdir|exe_mensaje)$/.test(pedido.herramienta);
+
+    // Aviso correctivo: si el encargo pide crear algo y el agente solo lee,
+    // se le empuja a escribir en la siguiente ronda.
+    const soloLectura = !/^pc_(crear|editar|mkdir|exe_mensaje)$/.test(pedido.herramienta);
+    const aviso = pideEscritura && soloLectura && !nudgeEscritura && herramientasUsadas >= 2
+      ? "\n\nATENCIÓN: llevas " + herramientasUsadas + " consultas y todavía no has creado ni escrito nada. El encargo pide CREAR. En la siguiente ronda usa pc_crear (o pc_exe_mensaje) con el contenido completo. No vuelvas a listar ni leer."
+      : "";
+    if (aviso) nudgeEscritura = true;
+
+    // Ya escribió: no se gasta otra petición confirmando. La ronda siguiente solo
+    // serviría para redactar el informe, y con saldo bajo cada petición cuenta.
+    if (escribio) {
+      ultimoResultado = resultado;
+      break;
+    }
 
     mensajesActuales = [
       ...mensajesActuales,
       { role: "assistant", content: r.texto },
       {
         role: "user",
-        content: `RESULTADO DE ${pedido.herramienta.toUpperCase()}:\n\n${resultado.slice(0, 6000)}\n\nContinúa: pide otra herramienta o da tu respuesta final en texto.`,
+        content: `RESULTADO DE ${pedido.herramienta.toUpperCase()}:\n\n${resultado.slice(0, 1500)}\n\nContinúa: pide otra herramienta o da tu respuesta final en texto.${aviso}`,
       },
     ];
+  }
+
+  // Si el modelo se quedó sin espacio a mitad de un pc_crear, se guarda lo que
+  // alcanzó a escribir. Es preferible un archivo incompleto y avisado que ninguno.
+  if (!ultimoResultado && r && r.pedidoCortado) {
+    const parcial = rescatarPedidoCortado(r.texto, id);
+    if (parcial) {
+      ultimoResultado = parcial;
+      herramientasUsadas += 1;
+    }
   }
 
   // si se agotaron las rondas y aún hay un pedido pendiente, lo ejecutamos
@@ -1157,6 +1345,25 @@ CÓMO HABLAS Y ESCRIBES:
 
   const ms = Date.now() - t0;
 
+  // La última ronda fue una orden de herramienta (a veces ya ejecutada y con
+  // salida del bucle). Se compone un informe con el resultado REAL, no un JSON.
+  if (ultimoResultado) {
+    r = {
+      ...r,
+      texto: `${r.texto && !/^\s*\{\s*"herramienta"/.test(r.texto) ? r.texto + "\n\n" : ""}EVIDENCIA: ${ultimoResultado.slice(0, 400)}`,
+    };
+  }
+
+  // Nunca entregar un JSON de herramienta como si fuera una respuesta redactada.
+  if (/^\s*\{\s*"herramienta"/.test(r.texto)) {
+    r = {
+      ...r,
+      texto: herramientasUsadas
+        ? "Ejecuté " + herramientasUsadas + " acción(es) reales sobre los archivos. El resultado exacto está en la auditoría del sistema."
+        : "No pude completar la acción: el modelo devolvió una orden de herramienta incompleta y no se ejecutó nada. No se creó ni modificó ningún archivo.",
+    };
+  }
+
   agregarHistorial(id, "user", entrada);
   agregarHistorial(id, "assistant", r.texto);
 
@@ -1177,6 +1384,8 @@ CÓMO HABLAS Y ESCRIBES:
     costo: costoTotal,
     ms,
     herramientas: herramientasUsadas,
+    truncado: !!r.truncado,
+    motivo: r.motivo || "",
   };
 }
 
@@ -1347,6 +1556,117 @@ function detectarAsignados(plan) {
     return usados[id] <= Math.max(1, tareas);
   });
   return (idsValidos.length ? idsValidos : ids).slice(0, 4);
+}
+
+// ---------- rescate de código impreso en markdown ----------
+// Algunos modelos, cuando el código es largo, lo escriben en un bloque ``` en vez
+// de llamar pc_crear. El contenido es correcto; solo falta guardarlo. El sistema
+// lo hace por ellos, con las mismas reglas de permiso y auditoría que pc_crear.
+
+const EXT_POR_LENGUAJE = {
+  python: ".py", py: ".py", javascript: ".js", js: ".js", typescript: ".ts",
+  html: ".html", css: ".css", json: ".json", bash: ".sh", sh: ".sh",
+  powershell: ".ps1", ps1: ".ps1", batch: ".bat", bat: ".bat", cmd: ".bat",
+};
+
+/** ¿la tarea pide crear un archivo y la respuesta trae código sin haber usado herramienta? */
+function pideEscrituraLocal(tarea, respuesta) {
+  const t = String(tarea || "");
+  const r = String(respuesta || "");
+  if (!/```/.test(r)) return false;
+  const quiereArchivo = /\.(py|js|ts|html|css|json|sh|ps1|bat|txt|md)\b/i.test(t) ||
+    /\b(crea|crear|guarda|guardar|escribe|escribir|genera|generar|archivo|fichero)\b/i.test(t);
+  return quiereArchivo;
+}
+
+/** extrae el bloque de código más grande de la respuesta */
+function bloqueDeCodigo(respuesta) {
+  const bloques = [...String(respuesta || "").matchAll(/```([a-zA-Z0-9+#-]*)\s*\n([\s\S]*?)```/g)];
+  if (!bloques.length) {
+    // bloque sin cierre (respuesta truncada por max_tokens): se toma hasta el final.
+    // Se guarda lo que hay: es mejor un archivo a medias que ningún archivo.
+    const abierto = String(respuesta || "").match(/```([a-zA-Z0-9+#-]*)[ \t]*\r?\n([\s\S]*)$/);
+    if (!abierto) return null;
+    return { lenguaje: (abierto[1] || "").toLowerCase(), codigo: abierto[2], incompleto: true };
+  }
+  const mayor = bloques.sort((a, b) => b[2].length - a[2].length)[0];
+  return { lenguaje: (mayor[1] || "").toLowerCase(), codigo: mayor[2] };
+}
+
+/** nombre de archivo pedido en la tarea, si lo hay */
+function nombrePedido(texto) {
+  const m = String(texto || "").match(/[`"']?([\w./\\-]+\.(?:py|js|ts|html|css|json|sh|ps1|bat|txt|md))[`"']?/i);
+  return m ? m[1].replace(/^[./\\]+/, "") : "";
+}
+
+/**
+ * Guarda el código impreso en la respuesta. Devuelve el texto de evidencia o "".
+ * Respeta permisos: usa las mismas herramientas auditadas del sistema.
+ * Se escribe DIRECTO (crear) en la primera ruta permitida. No se consulta si el
+ * archivo existe antes: un error de lectura no debe abortar el rescate.
+ */
+function rescatarCodigo(tarea, mision, respuesta, agenteId) {
+  const bloque = bloqueDeCodigo(respuesta);
+  if (!bloque || bloque.codigo.trim().length < 10) return "";
+
+  const pedido = nombrePedido(tarea) || nombrePedido(mision);
+  const nombre = pedido || `codigo${EXT_POR_LENGUAJE[bloque.lenguaje] || ".txt"}`;
+  const esAbsoluta = /^[a-zA-Z]:[\\/]/.test(nombre);
+
+  // Se intenta primero la ruta pedida; si el permiso no alcanza, espacio-trabajo.
+  const candidatas = esAbsoluta ? [nombre] : [nombre, `espacio-trabajo/${path.basename(nombre)}`];
+  let ultimoError = "";
+  for (const ruta of candidatas) {
+    try {
+      let salida;
+      try {
+        salida = HERRAMIENTAS_PC.crear(ruta, bloque.codigo, agenteId);
+      } catch (e) {
+        // Ya existía: se sobrescribe con backup (misma herramienta auditada).
+        if (!/ya existe/i.test(String(e.message || ""))) throw e;
+        salida = HERRAMIENTAS_PC.editar(ruta, bloque.codigo.slice(0, 40), bloque.codigo, false, agenteId);
+      }
+      const aviso = bloque.incompleto
+        ? " ATENCIÓN: la respuesta se cortó por límite de tokens, así que el archivo puede estar incompleto."
+        : "";
+      return `El agente no llamó la herramienta de escritura, así que el sistema guardó el código que imprimió. ${salida}${aviso}`;
+    } catch (e) {
+      ultimoError = e.message;
+    }
+  }
+  return ultimoError ? `No se pudo guardar el código (${ultimoError}).` : "";
+}
+
+/**
+ * Recupera un pc_crear cuyo JSON quedó cortado por límite de tokens.
+ * El modelo alcanza a escribir el principio del archivo; el resto se pierde.
+ * Se guarda ese principio (con aviso honesto) en vez de no guardar nada.
+ * Devuelve el texto de evidencia o "".
+ */
+function rescatarPedidoCortado(texto, agenteId) {
+  const t = String(texto || "");
+  const m = t.match(/\{\s*"herramienta"\s*:\s*"pc_crear"[\s\S]*?"ruta"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+  if (!m) return "";
+  const c = t.match(/"contenido"\s*:\s*"((?:[^"\\]|\\.)*)$/);
+  if (!c) return "";
+  const decodificar = (s) => {
+    try { return JSON.parse(`"${s}"`); } catch { return s.replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\"); }
+  };
+  const ruta = decodificar(m[1]);
+  const contenido = decodificar(c[1]);
+  if (!ruta || contenido.trim().length < 10) return "";
+  try {
+    let salida;
+    try {
+      salida = HERRAMIENTAS_PC.crear(ruta, contenido, agenteId);
+    } catch (e) {
+      if (!/ya existe/i.test(String(e.message || ""))) throw e;
+      salida = HERRAMIENTAS_PC.editar(ruta, contenido.slice(0, 40), contenido, false, agenteId);
+    }
+    return `El modelo se quedó sin espacio y su orden quedó a medias; el sistema guardó la parte escrita. ${salida} ATENCIÓN: el archivo está INCOMPLETO (${contenido.length} caracteres de ${ruta}).`;
+  } catch (e) {
+    return `No se pudo guardar la parte escrita: ${e.message}`;
+  }
 }
 
 function objetivoDe(plan) {
@@ -1555,6 +1875,18 @@ con PyInstaller, compiladores ni conversiones: esa herramienta ya crea el .exe r
       continue;
     }
 
+    // Rescate determinista: si el agente escribió el código en un bloque markdown
+    // en vez de llamar la herramienta, el sistema lo guarda. Antes ese trabajo se
+    // perdía: el informe mostraba código y no existía ningún archivo (M-0022/23).
+    if (!r.herramientas && pideEscrituraLocal(tarea, r.respuesta)) {
+      const guardado = rescatarCodigo(tarea, mision, r.respuesta, id);
+      if (guardado) {
+        r = { ...r, respuesta: `${r.respuesta}\n\n[RESCATE DEL SISTEMA: ${guardado}]`, herramientas: 1 };
+        herramientasTotal += 1;
+        emitir({ tipo: "rescate", agente: id, nombre: nombreDe(id), paso: paso.n, texto: guardado });
+      }
+    }
+
     costoTotal += r.costo || 0;
     tokensTotal += r.tokens || 0;
     herramientasTotal += r.herramientas || 0;
@@ -1698,6 +2030,11 @@ No escribas COMPLETADA por defecto.`,
   // el estado se calcula con evidencia (pasos entregados), no con la opinión del modelo
   let estado = fallos === 0 ? "completada" : fallos === pasos.length ? "fallida" : "parcial";
 
+  // Un archivo guardado a medias no es una misión completa: si alguna entrega
+  // avisa que quedó INCOMPLETA, el veredicto baja a PARCIAL como mínimo.
+  const hayIncompleto = DB.obtenerMision(mid).pasos.some((p) => /INCOMPLETO/i.test(String(p.salida || "")));
+  if (hayIncompleto && estado === "completada") estado = "parcial";
+
   const textoInforme = limpiarVeredicto(informe.respuesta);
   // El veredicto del modelo no puede contradecir la evidencia de los pasos.
   const veredictoFinal = estado === "completada" ? (veredicto || "COMPLETADA") : estado.toUpperCase();
@@ -1756,4 +2093,7 @@ module.exports = {
   estadoCuota,
   detectarAsignados,
   extraerTareas,
+  rescatarCodigo,
+  rescatarPedidoCortado,
+  pideEscrituraLocal,
 };
