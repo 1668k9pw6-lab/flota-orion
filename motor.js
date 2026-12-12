@@ -946,6 +946,12 @@ Recibirás el resultado y podrás pedir otra herramienta o dar tu respuesta fina
 
 REGLA CRÍTICA: si el encargo trata de archivos, carpetas o proyectos locales, PRIMERO explora con herramientas.
 Nunca inventes contenido de archivos que no has leído. Si no encontraste nada, dilo explícitamente.
+
+REGLAS DE ENTREGA (el sistema verifica esto):
+- Si la tarea es una ACCIÓN (crear, guardar, escribir, ejecutar, verificar, revisar), DEBES llamar a al menos una herramienta. Una respuesta que solo dice "no puedo", "no tengo permisos" o "lo haré" se marca COMO FALLIDA.
+- Reporta la ruta exacta y el resultado literal de la herramienta. Ejemplo: "EVIDENCIA: pc_mkdir → Carpeta creada: ...".
+- No afirmes que algo existe si no lo listaste. No digas "verificado" sin una herramienta de lectura/listado.
+- Si algo falla, di qué herramienta falló y con qué error. Nunca disfraces un fallo como éxito.
 Cuando ya tengas lo necesario, responde en texto normal (sin JSON).`;
 
 const PROMPT_ADJUNTOS = `
@@ -1421,6 +1427,21 @@ Asigna entre 2 y 4 agentes. Cada tarea debe ser accionable y breve.`,
 
   emitir({ tipo: "asignados", ids: asignados, nombres: asignados.map(nombreDe), pasos });
 
+  // El sistema no acepta respuestas vacías en tareas de acción: antes se
+  // marcaban como "entregado" frases como "no tengo permisos" o "lo haré".
+  const ACCION_RE = /crea|crear|guarda|guardar|escribe|escribir|ejecuta|ejecutar|verifica|verificar|revisa|revisar|archivo|directorio|script|carpeta/i;
+  const NEGATIVA_RE = /no puedo|no tengo permisos?|sin acceso|no pude|no se pudo|no se encontr|no es posible|recomiendo verificar manualmente|necesitas activar|debes activar/i;
+  const PROMESA_RE = /procederé|voy a |se creará|se guardará|lo haré/i;
+  function faltaEvidencia(tarea, r) {
+    const texto = String((r && r.respuesta) || "");
+    const herramientas = Number((r && r.herramientas) || 0);
+    if (!ACCION_RE.test(String(tarea))) return "";
+    if (!herramientas && NEGATIVA_RE.test(texto)) return "El agente no ejecutó ninguna herramienta y respondió que no podía hacerlo.";
+    if (!herramientas && PROMESA_RE.test(texto)) return "El agente solo prometió hacerlo; no ejecutó ninguna herramienta.";
+    if (NEGATIVA_RE.test(texto)) return "El agente reportó imposibilidad o no encontró evidencia con una herramienta.";
+    return "";
+  }
+
   // ---------- FASE 2: cada agente trabaja y se pasa el relevo ----------
   for (let i = 0; i < asignados.length; i++) {
     const id = asignados[i];
@@ -1476,7 +1497,28 @@ Asigna entre 2 y 4 agentes. Cada tarea debe ser accionable y breve.`,
     costoTotal += r.costo || 0;
     tokensTotal += r.tokens || 0;
     herramientasTotal += r.herramientas || 0;
-    equipo.push({ id, texto: r.respuesta, tarea });
+    const sinEvidencia = faltaEvidencia(tarea, r);
+    equipo.push({
+      id,
+      texto: sinEvidencia ? `${r.respuesta}\n[VERIFICACIÓN DEL SISTEMA: ${sinEvidencia}]` : r.respuesta,
+      tarea,
+    });
+
+    if (sinEvidencia) {
+      DB.actualizarPaso(mid, paso.n, {
+        estado: "fallido",
+        error: sinEvidencia,
+        salida: r.respuesta,
+        tokens: r.tokens,
+        costo: r.costo,
+        ms: r.ms,
+        fin: new Date().toISOString(),
+        ms: Date.now() - t1,
+      });
+      DB.evento(mid, "fallo", id, sinEvidencia);
+      emitir({ tipo: "fallo", agente: id, nombre: nombreDe(id), paso: paso.n, mensaje: sinEvidencia });
+      continue;
+    }
 
     DB.actualizarPaso(mid, paso.n, {
       estado: "entregado",
@@ -1559,6 +1601,8 @@ REGLAS DURAS:
 - Si hay números, compáralos con el bloque de gráfico.
 - Si alguna herramienta generó una captura, cítala tal cual: [FOTO: /capturas/archivo.png]
 - Si falta información, dilo en QUÉ SE ENCONTRÓ con la palabra FALTA.
+- Si algún paso dice "no pude", "no tengo permisos", "revisa manualmente" o no ejecutó herramientas, el estado NO PUEDE SER COMPLETADA.
+- No escribas "se creó", "se verificó" o "se guardó" si no hay una herramienta que lo demuestre en el paso.
 
 BLOQUE DE GRÁFICO (opcional, solo si hay cifras que comparar):
 ${FENCE}grafico
@@ -1567,7 +1611,13 @@ ${FENCE}
 Tipos válidos: barras, linea, torta, tabla.
 
 Termina SIEMPRE con esta última línea, sola:
-ESTADO FINAL: COMPLETADA`,
+ESTADO FINAL: <COMPLETADA|PARCIAL|FALLIDA>
+
+Elige el estado REAL con esta regla:
+- FALLIDA si algún paso falló o nadie ejecutó la acción pedida.
+- PARCIAL si se hizo una parte pero falta verificación o hay FALTA.
+- COMPLETADA solo si hay evidencia de herramienta y el objetivo se cumplió.
+No escribas COMPLETADA por defecto.`,
       "",
       { prep }
     );
@@ -1588,14 +1638,16 @@ ESTADO FINAL: COMPLETADA`,
   let estado = fallos === 0 ? "completada" : fallos === pasos.length ? "fallida" : "parcial";
 
   const textoInforme = limpiarVeredicto(informe.respuesta);
-  DB.actualizarMision(mid, { informe: textoInforme, veredicto: veredicto || estado.toUpperCase() });
+  // El veredicto del modelo no puede contradecir la evidencia de los pasos.
+  const veredictoFinal = estado === "completada" ? (veredicto || "COMPLETADA") : estado.toUpperCase();
+  DB.actualizarMision(mid, { informe: textoInforme, veredicto: veredictoFinal });
   DB.evento(mid, "informe", "almirante", textoInforme);
 
   emitir({
     tipo: "informe",
     de: "almirante",
     texto: textoInforme,
-    veredicto: (veredicto || estado).toUpperCase(),
+    veredicto: veredictoFinal,
     meta: { modelo: informe.modelo, tokens: informe.tokens, costo: informe.costo, ms: informe.ms },
   });
 
