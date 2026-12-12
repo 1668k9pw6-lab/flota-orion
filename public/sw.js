@@ -1,8 +1,8 @@
 // Service worker: red primero, caché solo como red de seguridad.
 // Antes servía una copia vieja de la app y eso hacía que los arreglos del
 // acceso no llegaran nunca al navegador. Ahora cada carga pide lo nuevo.
-const CACHE = "aurora-v21";
-const BASE = ["./", "./index.html", "./base.css", "./premium.css", "./base.js", "./planta.js", "./base-ui.js", "./avatares.js", "./audio.js", "./voz.js", "./perfil.js", "./sesion.js", "./acceso.js", "./onboarding.js", "./firebase-config.ejemplo.js", "./manifest.webmanifest", "./icon.svg"];
+const CACHE = "aurora-v22";
+const BASE = ["./", "./index.html", "./base.css", "./premium.css", "./simple.css", "./simple.js", "./base.js", "./planta.js", "./base-ui.js", "./avatares.js", "./audio.js", "./voz.js", "./perfil.js", "./sesion.js", "./acceso.js", "./onboarding.js", "./firebase-config.ejemplo.js", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).catch(() => {}).then(() => self.skipWaiting()));

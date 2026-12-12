@@ -1097,6 +1097,8 @@ function manejarEvento(d) {
 
     case "informe": {
       marcarFlujo("informe");
+      // el modo fácil escucha este evento para mostrar el informe en palabras simples
+      window.dispatchEvent(new CustomEvent("aurora:informe", { detail: { texto: d.texto, veredicto: d.veredicto || "" } }));
       canalInforme(d.texto, metaTexto(d.meta));
       agregarChat("almirante", "assistant", d.texto, metaTexto(d.meta));
       motor.expresar("almirante", d.veredicto === "fallida" ? "serio" : "contento", 4000);
@@ -1151,6 +1153,7 @@ function finalizarMision(resumen) {
   const ok = est === "completada";
   const parcial = est === "parcial";
   sonar(ok ? "exito" : parcial ? "entregado" : "fallo");
+  window.dispatchEvent(new CustomEvent("aurora:fin", { detail: { estado: est, id: resumen.id || "" } }));
 
   $("#bannerIco").textContent = ok ? "✓" : parcial ? "!" : "✕";
   $("#bannerIco").style.color = ok ? "#5bc46a" : parcial ? "#e8a33d" : "#e85555";

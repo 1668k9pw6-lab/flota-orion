@@ -10,6 +10,7 @@ const fs = require("fs");
 const path = require("path");
 
 const { DATOS } = require("./rutas.js");
+const { crearExeMensaje } = require("./plantillas-exe.js");
 
 const RAIZ = __dirname;
 const ESPACIO = process.env.AURORA_ESPACIO
@@ -177,6 +178,21 @@ function crearCarpeta(ruta, agente) {
   return `Carpeta creada: ${path.relative(RAIZ, abs)}`;
 }
 
+// Crea un .exe real de Windows que abre una ventana con un mensaje.
+// La plantilla es fija: el modelo solo elige el texto, nunca aporta código.
+function crearExeDeMensaje(ruta, mensaje, titulo, agente) {
+  const descrito = String(ruta || "").trim();
+  if (!descrito) denegar("pc_exe_mensaje", ruta, "falta la ruta del ejecutable");
+  const conExtension = /\.exe$/i.test(descrito) ? descrito : descrito + ".exe";
+  const { abs } = resolver(conExtension, { escribir: true }, "pc_exe_mensaje");
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  const b = backupSiExiste(abs);
+  const r = crearExeMensaje(abs, mensaje, titulo);
+  auditar(agente, "pc_exe_mensaje", conExtension,
+    `OK ${r.bytes} bytes; backup=${b ? "sí" : "no"}; mensaje=${r.mensaje.slice(0, 60)}`);
+  return `Ejecutable creado: ${abs} (${r.bytes} bytes). Al abrirlo muestra la ventana "${r.titulo}" con el texto "${r.mensaje}". ${b ? "Backup del archivo anterior guardado." : ""}`;
+}
+
 function editar(ruta, buscar, reemplazar, todo, agente) {
   const { abs } = resolver(ruta, { escribir: true }, "pc_editar");
   if (!fs.existsSync(abs)) throw new Error("archivo no encontrado");
@@ -206,4 +222,4 @@ function estado() {
   };
 }
 
-module.exports = { listar, leer, crear, crearCarpeta, editar, estado, resolver, auditar, ESPACIO };
+module.exports = { listar, leer, crear, crearCarpeta, crearExeDeMensaje, editar, estado, resolver, auditar, ESPACIO };

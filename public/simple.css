@@ -1,0 +1,86 @@
+/* ===== MODO FÁCIL — interfaz para cualquier persona =====
+   Se carga después de premium.css. Una sola Idea: escribir o hablar y enviar. */
+
+body.modo-facil .roster,
+body.modo-facil .salas-bar,
+body.modo-facil .mando,
+body.modo-facil .chatbar,
+body.modo-facil .hstats,
+body.modo-facil .crumb,
+body.modo-facil .scanlines,
+body.modo-facil .hbtns{display:none !important}
+
+body.modo-facil .hud{min-height:52px;padding:8px 18px}
+body.modo-facil .hud .logo b{font-size:15px;letter-spacing:.08em}
+body.modo-facil .hud .logo small{font-size:9px}
+body.modo-facil .stage{background:radial-gradient(ellipse at 50% 38%,#122b43 0,#071324 55%,#030710 100%)}
+body.modo-facil #mapa{opacity:.82;filter:drop-shadow(0 22px 40px #000a) saturate(.9)}
+
+.simple-ui{
+  position:fixed;z-index:900;left:50%;bottom:18px;transform:translateX(-50%);
+  width:min(760px,calc(100% - 28px));
+  background:linear-gradient(180deg,rgba(12,26,44,.97),rgba(5,12,22,.98));
+  border:2px solid rgba(99,230,240,.35);border-radius:22px;
+  box-shadow:0 26px 70px #000d,0 0 0 1px rgba(255,255,255,.05) inset;
+  padding:16px 18px 14px;color:#eaf6ff;font-family:"Segoe UI",system-ui,sans-serif;
+}
+.simple-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.simple-title{font-size:15px;font-weight:700;letter-spacing:.02em;color:#9ef0f6}
+.simple-cambiar{
+  border:1px solid rgba(160,205,235,.28);background:rgba(255,255,255,.05);
+  color:#bcd6e8;border-radius:9px;padding:7px 11px;font-size:12px;cursor:pointer;
+}
+.simple-cambiar:hover{background:rgba(99,230,240,.14);color:#fff}
+.simple-texto{
+  width:100%;box-sizing:border-box;min-height:74px;resize:vertical;
+  border:2px solid rgba(160,205,235,.3);border-radius:14px;
+  background:#07111f;color:#f2fbff;font-size:17px;line-height:1.4;
+  padding:13px 14px;outline:none;
+}
+.simple-texto:focus{border-color:#63e6f0;box-shadow:0 0 0 3px rgba(99,230,240,.16)}
+.simple-texto::placeholder{color:#7794ad}
+.simple-botones{display:flex;gap:10px;flex-wrap:wrap;margin-top:11px}
+.simple-btn{
+  flex:1;min-width:120px;border:0;border-radius:14px;padding:14px 12px;
+  font-size:15px;font-weight:700;cursor:pointer;
+  background:#16304a;color:#dff3ff;border:1px solid rgba(160,205,235,.25);
+}
+.simple-btn:hover{filter:brightness(1.14)}
+.simple-btn.pri{
+  background:linear-gradient(180deg,#7ee9ef,#31b6c4);color:#04141a;
+  border-color:#9ff5fa;font-size:17px;
+}
+.simple-btn:disabled{opacity:.55;cursor:progress}
+.simple-estado{
+  margin-top:10px;font-size:14px;color:#bcd6e8;min-height:20px;
+  display:flex;align-items:center;gap:8px;
+}
+.simple-estado b{color:#ffc857}
+.simple-ayuda{margin-top:6px;font-size:12px;color:#7e9bb4}
+.simple-aviso{
+  margin-top:8px;background:rgba(255,184,66,.12);border:1px solid rgba(255,184,66,.35);
+  border-radius:10px;padding:9px 11px;font-size:13px;color:#ffd89a;display:none;
+}
+.simple-aviso.on{display:block}
+.simple-reporte{
+  display:none;margin-top:10px;border:2px solid rgba(99,230,240,.28);border-radius:14px;
+  background:rgba(6,16,28,.9);padding:12px 14px;
+}
+.simple-reporte.on{display:block}
+.simple-reporte-titulo{font-size:16px;font-weight:700;color:#7ee9ef;margin-bottom:6px}
+.simple-reporte-p{margin:0 0 8px;font-size:15px;line-height:1.45;color:#e8f5ff}
+.simple-reporte-lista{margin:0;padding-left:20px;font-size:14px;line-height:1.6;color:#c9e2f2}
+.simple-reporte-lista li{margin-bottom:4px}
+.simple-reporte-mas{margin-top:8px;font-size:13px;color:#9db8cc}
+.simple-reporte-mas summary{cursor:pointer;color:#9ef0f6}
+.simple-reporte-mas pre{
+  white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;
+  background:#04101c;border-radius:10px;padding:10px;margin-top:8px;font-size:12px;color:#b9d3e5;
+}
+
+@media (max-width:560px){
+  .simple-ui{bottom:8px;padding:12px;border-radius:16px}
+  .simple-texto{font-size:16px;min-height:64px}
+  .simple-btn{min-width:calc(50% - 5px);padding:12px 8px;font-size:14px}
+  .simple-btn.pri{font-size:15px}
+}

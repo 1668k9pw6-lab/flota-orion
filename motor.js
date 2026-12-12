@@ -919,6 +919,8 @@ function ejecutarHerramienta(nombre, args, agenteId = "", ctx = {}) {
         return HERRAMIENTAS_PC.crear(args.ruta, args.contenido, agenteId);
       case "pc_mkdir":
         return HERRAMIENTAS_PC.crearCarpeta(args.ruta, agenteId);
+      case "pc_exe_mensaje":
+        return HERRAMIENTAS_PC.crearExeDeMensaje(args.ruta, args.mensaje, args.titulo, agenteId);
       case "pc_editar":
         return HERRAMIENTAS_PC.editar(args.ruta, args.buscar, args.reemplazar, !!args.todo, agenteId);
       default:
@@ -941,7 +943,11 @@ Para pedir una herramienta responde ÚNICAMENTE con este JSON, sin texto adicion
 Rutas accesibles: las que indique el bloque "HERRAMIENTAS DE CÓDIGO / PC" más abajo. Si ese bloque dice que están ACTIVAS, están activas: úsalas antes de opinar.
 Si el encargo pide CREAR UNA CARPETA, responde SOLO con:
 {"herramienta":"pc_mkdir","ruta":"ruta/completa/de/la/carpeta"}
+Si el encargo pide un ARCHIVO .exe que abra una ventana con un texto, responde SOLO con:
+{"herramienta":"pc_exe_mensaje","ruta":"C:\\\\Users\\\\1668k\\\\Desktop\\\\hola.exe","mensaje":"Hello World","titulo":"Hola"}
+Esa herramienta crea el .exe REAL y seguro: no uses PyInstaller, compiladores ni scripts intermedios.
 NUNCA respondas "no tengo permisos" sin haber llamado primero a la herramienta y leído su error real.
+NUNCA entregues un .py, .bat o instrucciones cuando pidieron un .exe: usa pc_exe_mensaje.
 Recibirás el resultado y podrás pedir otra herramienta o dar tu respuesta final.
 
 REGLA CRÍTICA: si el encargo trata de archivos, carpetas o proyectos locales, PRIMERO explora con herramientas.
@@ -1014,11 +1020,17 @@ Pídelas con JSON, sin texto adicional:
 {"herramienta":"pc_leer","ruta":"espacio-trabajo/archivo.js","maxLineas":150}
 {"herramienta":"pc_crear","ruta":"espacio-trabajo/nuevo.js","contenido":"..."}
 {"herramienta":"pc_mkdir","ruta":"C:\\\\Users\\\\1668k\\\\Desktop\\\\hola"}
+{"herramienta":"pc_exe_mensaje","ruta":"C:\\\\Users\\\\1668k\\\\Desktop\\\\hola.exe","mensaje":"Hello World","titulo":"Hola"}
 {"herramienta":"pc_editar","ruta":"espacio-trabajo/archivo.js","buscar":"texto exacto","reemplazar":"texto nuevo","todo":false}
 
 REGLAS:
 - Si te piden crear una carpeta, usa pc_mkdir con la ruta completa. En modo pc el
   Escritorio del usuario está autorizado. No digas que no tienes permisos sin llamarla.
+- Si te piden un .exe que muestra un mensaje, usa pc_exe_mensaje una sola vez con
+  ruta, mensaje y titulo. Está disponible aunque no sepas compilar: el sistema genera
+  el ejecutable por ti. No propongas PyInstaller ni expliques que "falta convertir".
+- Aunque el plan diga "usa PyInstaller" o "crea un script primero", ignora esa
+  indicación y llama directamente a pc_exe_mensaje. Esa es la forma correcta y única.
 - Antes de editar, LEE el archivo real y confirma qué vas a cambiar.
 - pc_editar solo reemplaza texto exacto. Si hay varias coincidencias, afina la búsqueda o usa todo=true con cuidado.
 - Nunca borres archivos, ejecutes código ni toques secretos (.env), datos personales, auditorías o dependencias.
@@ -1266,38 +1278,75 @@ function nombreDe(id) {
   return a ? a.nombre : id;
 }
 
-/** extrae la tarea asignada a un agente desde el texto del plan */
-function extraerTarea(plan, nombre) {
-  const lineas = plan.split(/\r?\n/);
-  for (const l of lineas) {
-    const up = l.toUpperCase();
-    const i = up.indexOf(nombre);
-    if (i >= 0) {
-      const resto = l.slice(i + nombre.length).replace(/^[\s:—\-]+/, "").trim();
-      if (resto.length > 4) return resto.slice(0, 200);
-    }
+// Un mismo agente puede aparecer dos veces en el plan ("INGENIERO → INGENIERO")
+// con dos tareas distintas. Antes se eliminaban los duplicados y la segunda parte
+// del trabajo nunca se ejecutaba (caso M-0021).
+const LINEAS_META = /^(ORDEN|OBJETIVO|PLAN|INFORME|AGENTE|TAREA|ESTADO|ASIGNACIÓN|ASIGNACION)\b/i;
+
+/** todas las tareas escritas para un agente, en el orden del plan */
+function extraerTareas(plan, nombre) {
+  const salida = [];
+  for (const l of String(plan || "").split(/\r?\n/)) {
+    const texto = l.trim();
+    if (LINEAS_META.test(texto)) continue;
+    const i = texto.toUpperCase().indexOf(nombre.toUpperCase());
+    if (i < 0) continue;
+    const resto = texto.slice(i + nombre.length).replace(/^[\s:—\-\u2192]+/, "").trim();
+    if (resto.length > 4) salida.push(resto.slice(0, 200));
   }
-  return "ejecutar la parte que te corresponde de la misión";
+  return salida;
 }
 
-/** detecta agentes asignados, respetando el orden indicado */
+/** extrae la enésima tarea asignada a un agente desde el texto del plan */
+function extraerTarea(plan, nombre, indice = 0) {
+  return extraerTareas(plan, nombre)[indice] || "ejecutar la parte que te corresponde de la misión";
+}
+
+/** detecta agentes asignados, respetando el orden y repitiendo los que tengan dos tareas */
 function detectarAsignados(plan) {
   const candidatos = AGENTES.filter((a) => a.id !== "almirante");
   const bloqueOrden = (plan.match(/ORDEN\s*:?\s*(.+)/i) || [])[1] || "";
 
-  const buscar = (texto) => {
+  const buscarTodos = (texto) => {
     const hallados = [];
     for (const a of candidatos) {
-      const idx = texto.toUpperCase().indexOf(a.nombre);
-      if (idx >= 0) hallados.push({ id: a.id, pos: idx });
+      const nombre = a.nombre.toUpperCase();
+      const mayus = String(texto).toUpperCase();
+      let desde = 0;
+      while (hallados.length < 8) {
+        const idx = mayus.indexOf(nombre, desde);
+        if (idx < 0) break;
+        hallados.push({ id: a.id, pos: idx });
+        desde = idx + nombre.length;
+      }
     }
     return hallados.sort((x, y) => x.pos - y.pos).map((x) => x.id);
   };
 
-  let ids = buscar(bloqueOrden);
-  if (!ids.length) ids = buscar(plan);
+  const desdeAsignacion = (texto) => {
+    const ids = [];
+    for (const l of String(texto).split(/\r?\n/)) {
+      const up = l.trim().toUpperCase();
+      if (LINEAS_META.test(up)) continue;
+      const a = candidatos.find((x) => up.startsWith(x.nombre.toUpperCase() + ":") || up.startsWith("- " + x.nombre.toUpperCase() + ":"));
+      if (a) ids.push(a.id);
+    }
+    return ids;
+  };
+
+  let ids = buscarTodos(bloqueOrden);
+  if (!ids.length) ids = desdeAsignacion(plan);
+  if (!ids.length) ids = buscarTodos(plan);
   if (!ids.length) ids = ["navegante", "comunicaciones"];
-  return [...new Set(ids)].slice(0, 4);
+
+  // una repetición solo sobrevive si el plan tiene una segunda tarea real
+  const usados = {};
+  const idsValidos = ids.filter((id) => {
+    usados[id] = (usados[id] || 0) + 1;
+    const tareas = extraerTareas(plan, nombreDe(id)).length;
+    return usados[id] <= Math.max(1, tareas);
+  });
+  return (idsValidos.length ? idsValidos : ids).slice(0, 4);
 }
 
 function objetivoDe(plan) {
@@ -1391,7 +1440,11 @@ ASIGNACIÓN:
 ORDEN: <NOMBRE1> → <NOMBRE2> → ...
 
 Nombres disponibles: NAVEGANTE, INGENIERO, COMUNICACIONES, INTENDENCIA, VIGÍA, HACKER.
-Asigna entre 2 y 4 agentes. Cada tarea debe ser accionable y breve.`,
+Asigna entre 1 y 4 PASOS. Puedes repetir el mismo agente si tiene dos tareas distintas;
+en ese caso escribe las dos líneas y también dos veces su nombre en ORDEN.
+Cada tarea debe ser accionable y breve. Si el encargo pide un .exe que muestra un
+mensaje, la tarea es una sola: usar pc_exe_mensaje con la ruta y el texto. No planes
+con PyInstaller, compiladores ni conversiones: esa herramienta ya crea el .exe real.`,
       "",
       { prep }
     );
@@ -1419,9 +1472,17 @@ Asigna entre 2 y 4 agentes. Cada tarea debe ser accionable y breve.`,
   const asignados = detectarAsignados(plan.respuesta);
   DB.actualizarMision(mid, { participantes: asignados, estado: "en_curso" });
 
-  // crear un paso por agente en la base de datos
+  // crear un paso por agente en la base de datos; si el mismo agente aparece dos
+  // veces, cada paso recibe su propia tarea del plan
+  const indiceTarea = {};
   for (const id of asignados) {
-    DB.agregarPaso(mid, { agente: id, nombre: nombreDe(id), tarea: extraerTarea(plan.respuesta, nombreDe(id)) });
+    const n = indiceTarea[id] || 0;
+    indiceTarea[id] = n + 1;
+    DB.agregarPaso(mid, {
+      agente: id,
+      nombre: nombreDe(id),
+      tarea: extraerTarea(plan.respuesta, nombreDe(id), n),
+    });
   }
   const pasos = DB.obtenerMision(mid).pasos.map((p) => ({ n: p.n, agente: p.agente, nombre: p.nombre, tarea: p.tarea }));
 
@@ -1693,4 +1754,6 @@ module.exports = {
   cargarMemoria,
   estadoGasto,
   estadoCuota,
+  detectarAsignados,
+  extraerTareas,
 };
